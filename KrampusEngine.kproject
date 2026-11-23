@@ -1,0 +1,4 @@
+# Krampus Engine project. Double-click this file to open the project in the editor
+# (right-click: Launch Game, Generate Visual Studio Files).
+name = KrampusEngine
+engineVersion = 1.1

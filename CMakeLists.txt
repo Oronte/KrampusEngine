@@ -36,10 +36,11 @@ else()
 endif()
 set(KRAMPUS_ARCH "x64")
 
-add_subdirectory(Engine)
-add_subdirectory(Game)
-add_subdirectory(Ship)
-add_subdirectory(Editor)
+# The code is in KEngine/; the generated projects go to Intermediate/<Engine|Game|Ship|Editor> (binaryDir of the preset).
+add_subdirectory(KEngine/Engine Engine)
+add_subdirectory(KEngine/Game Game)
+add_subdirectory(KEngine/Ship Ship)
+add_subdirectory(KEngine/Editor Editor)
 
 
 

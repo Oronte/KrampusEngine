@@ -404,6 +404,7 @@ Logs/
 Bin/
 Saves/
 Build/
+Intermediate/
 .idea/
 Docs/
 graphify-out/
@@ -414,8 +415,9 @@ CLAUDE.md
 *.vcxproj
 *.vcxproj.filters
 # KrampusEngine: files the editor rewrites at every session, logs, tool output
-Content/_internal/Editor/_play_snapshot.ka7
-Content/_internal/Editor/_reload_backup.ka7
-Content/_internal/Editor/_undo/
-Content/_internal/Editor/session.txt
-Content/Logs/
+Settings/Editor/_play_snapshot.ka7
+Settings/Editor/_reload_backup.ka7
+Settings/Editor/_undo/
+Settings/Editor/session.txt
+Settings/Editor/_clipboard.ka7
+Settings/Logs/

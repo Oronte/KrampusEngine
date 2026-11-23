@@ -77,7 +77,7 @@ Editor-only helpers never reach the game: the `BillboardComponent` gives clickab
 - **Levels and scenes**: scenes are binary `.ka7` files made in the editor; the packaged game opens the start scene chosen in *Settings > Ship*.
 - **Layers**: the engine loop runs a layer stack (level, fade, pause, splash, screenshots, editor overlay).
 - **Timers and events**: timers managed per level, and a typed `Event<...>` system with safe re-entrancy and listener handles.
-- **Settings**: grouped settings sections saved to `Content/Settings/EngineSettings.cfg` and edited in the Settings window.
+- **Settings**: grouped settings sections saved to `Settings/EngineSettings.cfg` and edited in the Settings window.
 
 ### Reflection and scripting
 
@@ -142,7 +142,7 @@ cmake --preset windows-vs2026
 cmake --build --preset vs2026-debug
 ```
 
-Then open `Build/vs2026/KrampusEngine.slnx` in Visual Studio and press **F5**: `Editor` is the startup project and runs from the repository root. To start it without Visual Studio, run `Bin/windows-x64/Debug/Editor/Krampus Engine.exe` with the repository root as the working directory.
+Then open `Intermediate/KrampusEngine.slnx` in Visual Studio and press **F5**: `Editor` is the startup project and runs from the repository root. To start it without Visual Studio, run `Bin/windows-x64/Debug/Editor/Krampus Engine.exe` with the repository root as the working directory.
 
 > Run `cmake --preset windows-vs2026` again after adding or removing source files: the solution is generated from the files on disk.
 
@@ -254,12 +254,15 @@ KrampusEngine/
 │   ├── Scenes/         .ka7 scenes
 │   ├── Scripts/        C++ gameplay scripts (compiled into the game module)
 │   ├── Shapes/         .kshape polygons made in the Shape Editor
-│   ├── Textures/  Audio/  Fonts/  Settings/
-│   └── _internal/      engine and editor files, hidden from the Content browser
-├── Editor/         editor host (Main.cpp, crash reporter) and tools (Source/Tools)
-├── Engine/         the engine library (Source/Actors, Components, Core, Graphics, Managers, Network, Reflection, Scene, UI...)
-├── Game/           game entry point
-├── Ship/           standalone game target and Package step
+│   ├── Textures/  Audio/  Fonts/  Shaders/
+│   └── */_internal/    engine files, hidden from the Content browser
+├── KEngine/        all the C++ code
+│   ├── Editor/         editor host (Main.cpp, crash reporter) and tools (Source/Tools)
+│   ├── Engine/         the engine library (Source/Actors, Components, Core, Graphics, Managers, Network, Reflection, Scene, UI...)
+│   ├── Game/           game entry point
+│   └── Ship/           standalone game target and Package step
+├── Settings/       EngineSettings.cfg, GameplayTags.cfg, Editor/ (editor files), Logs/
+├── Intermediate/   generated Visual Studio solution (cmake --preset windows-vs2026)
 ├── ThirdParty/     SFML, box2d, Dear ImGui + ImGui-SFML
 └── Ship.bat        builds the packaged game
 ```

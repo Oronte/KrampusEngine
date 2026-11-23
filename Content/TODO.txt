@@ -1,23 +1,13 @@
 High Priority:
-	Multiple ligne animation + GIF Reader,
 	Capture d'ecran / video,
-	Save,
 	Localisation (Langues),
-	Particlues,
-	NavMesh,
-	Forme complexe (Vertex),
-	multiplayer,
 	PCG,
 	Algo (Regex, noise ...),
 	Lanceur (Python + qt)
 
 Low Priority:
-	Ship,
 	Level streaming / world partition,
-	steam,
-	HotReload,
 	IA FSM,
-	shader + post processing (sf::Shader) ,
 	coroutine
 
 

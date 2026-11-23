@@ -1,4 +1,4 @@
-# Package.cmake: makes the game folder that can be copied to another PC (called by the Package target, see Ship/CMakeLists.txt)
+# Package.cmake: makes the game folder that can be copied to another PC (called by the Package target, see KEngine/Ship/CMakeLists.txt)
 #   -D CONFIG=<Debug|Release|Ship>
 #   -D SOURCE_DIR=<project root>
 #   -D EXE=<KrampusGame.exe>
@@ -7,7 +7,7 @@
 #   -D VC_ROOT=<Visual Studio's VC folder>
 #   -D DEFAULT_ROOT=<.../Package>         where the folder goes when Settings > Ship > packageFolder is empty
 #
-# Content/Settings/EngineSettings.cfg, section [ShipSettings], says the rest: gameName (names the folder and the exes), icon
+# Settings/EngineSettings.cfg, section [ShipSettings], says the rest: gameName (names the folder and the exes), icon
 # (a picture of Content/Textures) and packageFolder (where to write). The result, like the packaged build of an Unreal game, is a
 # folder that runs on a PC where nothing is installed:
 #
@@ -16,7 +16,7 @@
 #       Binaries/<Game>.exe         the game, with SFML linked statically (Ship), and the icon too
 #       Binaries/*.dll              the Visual C++ and Universal C runtimes ("app-local deployment": the PC needs no Visual C++
 #                                   Redistributable), steam_api64.dll
-#       Content/<Game>.pak          every file of Content/ in one file (see AssetPack.h); the editor files, scripts, logs,
+#       Content/<Game>.pak          every file of Content/ + Settings/*.cfg in one file (see AssetPack.h); the editor files, scripts, logs,
 #                                   screenshots and the developer's saves are left out
 #       BuildInfo.txt
 #
@@ -42,7 +42,7 @@ endif()
 set(GAME_NAME "")
 set(ICON "")
 set(PACKAGE_FOLDER "")
-set(SETTINGS_FILE "${SOURCE_DIR}/Content/Settings/EngineSettings.cfg")
+set(SETTINGS_FILE "${SOURCE_DIR}/Settings/EngineSettings.cfg")
 if(EXISTS "${SETTINGS_FILE}")
     file(STRINGS "${SETTINGS_FILE}" SETTINGS_LINES)
     set(IN_SHIP FALSE)

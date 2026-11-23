@@ -9,7 +9,7 @@ cd /d "%~dp0"
 cmake --preset windows-vs2026
 if errorlevel 1 goto failed
 
-cmake --build Build/vs2026 --config Ship --target Package -- /nologo /verbosity:minimal
+cmake --build Intermediate --config Ship --target Package -- /nologo /verbosity:minimal
 if errorlevel 1 goto failed
 
 echo.
