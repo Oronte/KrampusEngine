@@ -7,25 +7,25 @@ project(Ship LANGUAGES CXX)
 # Windows PC and run, nothing to install:
 #
 #       cmake --build Intermediate --config Ship --target Package        (or Ship.bat, or File > Package Game in the editor)
-#       -> <Settings > Ship > packageFolder, by default Bin/windows-x64/Ship/Package>/<gameName>/
+#       -> <Settings > Ship > packageFolder, by default Binaries/windows-x64/Ship/Package>/<gameName>/
 #              <gameName>.exe           the launcher (KrampusLauncher), with the icon of Settings > Ship > icon
 #              Binaries/<gameName>.exe  the game (SFML is linked statically: no sfml-*.dll)
 #              Binaries/*.dll           the Visual C++ and Universal C runtimes, so that the PC needs no Redistributable
 #              Content/<gameName>.pak   everything of Content/ in one file (see KEngine/Engine/Source/Core/AssetPack.h)
 #
 # Debug and Release: the dynamic libraries and the files of Content on the disk, to run the game from Visual Studio.
-set(SHIP_BIN_DIR "${CMAKE_SOURCE_DIR}/Bin/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Game")
+set(SHIP_BIN_DIR "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Game")
 
 add_executable(KrampusGame Source/Main.cpp $<TARGET_OBJECTS:Game>)
 
 target_include_directories(KrampusGame PRIVATE
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/include
-    ${CMAKE_SOURCE_DIR}/ThirdParty/box2d-3.1.1/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/box2d-3.1.1/include
 )
 
 target_link_directories(KrampusGame PRIVATE
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/lib
-    ${CMAKE_SOURCE_DIR}/ThirdParty/box2d-3.1.1/lib
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/lib
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/box2d-3.1.1/lib
 )
 
 target_link_libraries(KrampusGame PRIVATE
@@ -105,19 +105,19 @@ add_executable(PackTool Tools/PackTool.cpp ${CMAKE_SOURCE_DIR}/KEngine/Engine/So
 
 target_include_directories(PackTool PRIVATE
     ${CMAKE_SOURCE_DIR}/KEngine/Engine/Source
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/include
 )
 # --icon reads pictures with sf::Image (SFML static: the tool runs alone).
 target_compile_definitions(PackTool PRIVATE SFML_STATIC)
-target_link_directories(PackTool PRIVATE ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/lib)
+target_link_directories(PackTool PRIVATE ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/lib)
 target_link_libraries(PackTool PRIVATE
     $<IF:$<CONFIG:Debug>,sfml-graphics-s-d,sfml-graphics-s>
     $<IF:$<CONFIG:Debug>,sfml-system-s-d,sfml-system-s>
 )
 
 set_target_properties(PackTool PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Tools"
-    PDB_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Bin/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Tools"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Tools"
+    PDB_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Tools"
 )
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -134,9 +134,9 @@ set_target_properties(KrampusLauncher PROPERTIES
 
 # ---------------------------------------------------------------------------------------------------------------
 # Package: the folder to copy to another PC: <packageFolder of Settings > Ship>/<gameName>, by default
-# Bin/<platform>/Ship/Package/<gameName> (CMake/Package.cmake reads Settings/EngineSettings.cfg).
+# Binaries/<platform>/Ship/Package/<gameName> (KEngine/CMake/Package.cmake reads Settings/EngineSettings.cfg).
 # ---------------------------------------------------------------------------------------------------------------
-set(PACKAGE_DIR "${CMAKE_SOURCE_DIR}/Bin/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Package")
+set(PACKAGE_DIR "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Package")
 
 # Visual Studio's VC folder (the compiler is VC/Tools/MSVC/<version>/bin/Hostx64/x64/cl.exe): its Redist folder holds the C++
 # runtime DLLs that the package carries.
@@ -151,7 +151,7 @@ add_custom_target(Package
         -D "LAUNCHER=$<TARGET_FILE:KrampusLauncher>"
         -D "VC_ROOT=${VC_ROOT}"
         -D "DEFAULT_ROOT=${PACKAGE_DIR}"
-        -P "${CMAKE_SOURCE_DIR}/CMake/Package.cmake"
+        -P "${CMAKE_SOURCE_DIR}/KEngine/CMake/Package.cmake"
     DEPENDS KrampusGame PackTool KrampusLauncher
     COMMENT "Packaging the game ($<CONFIG>)..."
     VERBATIM

@@ -186,7 +186,7 @@ namespace
 	{
 		std::error_code _error;
 		fs::path _newest;
-		for (const fs::directory_entry& _entry : fs::directory_iterator(projectRoot / "Settings" / "Editor" / "_undo", _error))
+		for (const fs::directory_entry& _entry : fs::directory_iterator(projectRoot / "Saved" / "Editor" / "_undo", _error))
 			if (_entry.path().extension() == ".ka7" && (_newest.empty() || _entry.path().filename() > _newest.filename()))
 				_newest = _entry.path();
 		if (!_newest.empty())
@@ -202,12 +202,12 @@ namespace
 		char _name[64];
 		std::strftime(_name, sizeof(_name), "Crash_%Y-%m-%d_%H-%M-%S", &_local);
 
-		reportDirectory = projectRoot / "Settings" / "Logs" / "Crashes" / _name;
+		reportDirectory = projectRoot / "Saved" / "Crashes" / _name;
 		fs::create_directories(reportDirectory, _error);
 
 		WriteReport(reportDirectory / "CrashReport.txt");
 		WriteDump(reportDirectory / "Editor.dmp");
-		fs::copy_file(projectRoot / "Settings" / "Logs" / "log.txt", reportDirectory / "log.txt", fs::copy_options::overwrite_existing, _error);
+		fs::copy_file(projectRoot / "Saved" / "Logs" / "log.txt", reportDirectory / "log.txt", fs::copy_options::overwrite_existing, _error);
 		CopyLastUndo(reportDirectory);
 
 		// The dialog lives in another process: this one is too damaged to show anything reliably.
@@ -329,7 +329,7 @@ bool CrashReporter::RunReporterIfRequested()
 		}
 		if (_answer == IDNO)
 		{
-			// <root>/Settings/Logs/Crashes/Crash_x -> <root>
+			// <root>/Saved/Crashes/Crash_x -> <root>
 			const fs::path _root = _directory.parent_path().parent_path().parent_path().parent_path();
 			wchar_t _exe[MAX_PATH];
 			GetModuleFileNameW(nullptr, _exe, MAX_PATH);

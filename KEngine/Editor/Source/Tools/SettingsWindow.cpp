@@ -147,8 +147,8 @@ void EditorLayer::DrawSettingsWindow()
 			{
 				ImGui::Spacing();
 				ImGui::SeparatorText("Log file");
-				if (ImGui::Button("Open Settings/Logs/log.txt"))
-					ShellExecuteW(nullptr, L"open", std::filesystem::absolute("Settings/Logs/log.txt").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+				if (ImGui::Button("Open Saved/Logs/log.txt"))
+					ShellExecuteW(nullptr, L"open", std::filesystem::absolute("Saved/Logs/log.txt").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 				ImGui::SameLine();
 				if (ImGui::Button("Clear Console"))
 					consoleLines.clear();

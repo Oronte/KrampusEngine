@@ -9,7 +9,7 @@ using namespace Krampus;
 
 std::filesystem::path EditHistory::Directory()
 {
-	return EDITOR_DATA_DIRECTORY / "_undo";
+	return EDITOR_SAVED_DIRECTORY / "_undo";
 }
 
 void EditHistory::Forget(std::vector<Entry>& _stack)

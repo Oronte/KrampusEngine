@@ -1,7 +1,7 @@
 @echo off
 rem Builds the engine and the game in Ship mode (no editor, no logs, optimized) and makes a folder that runs on any Windows PC,
-rem nothing to install: <Settings > Ship > packageFolder, by default Bin\windows-x64\Ship\Package>\<gameName>
-rem (the launcher <gameName>.exe, Binaries\ = the game and its DLLs, Content\ = the pak). See CMake\Package.cmake.
+rem nothing to install: <Settings > Ship > packageFolder, by default Binaries\windows-x64\Ship\Package>\<gameName>
+rem (the launcher <gameName>.exe, Binaries\ = the game and its DLLs, Content\ = the pak). See KEngine\CMake\Package.cmake.
 rem The same thing is done by File > Package Game in the editor (which also lets you pick the folder).
 setlocal
 cd /d "%~dp0"

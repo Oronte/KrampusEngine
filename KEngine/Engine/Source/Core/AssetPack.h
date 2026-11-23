@@ -52,13 +52,23 @@ namespace Krampus
 
 		/// <summary>
 		/// Writes a pak file: every file of _projectRoot/Content, except what a game does not need
-		/// (Editor, Logs, Scripts, Screenshots, Saves, TODO.txt, *.pdb), plus the .cfg files at the top of _projectRoot/Settings
-		/// (not its Logs and Editor folders). Used by the packaging tool.
+		/// (Editor, Logs, Scripts, Screenshots, Saves, TODO.txt, *.pdb), the assets of the engine (KEngine/Content, packed as Content/<Folder>/_internal/...) and the .cfg files at the top
+		/// of _projectRoot/Settings (not its Editor folder). Used by the packaging tool.
 		/// </summary>
 		/// <param name="_report">What was packed, or why it failed.</param>
 		static bool BuildPak(const std::filesystem::path& _projectRoot, const std::filesystem::path& _outPak, std::string& _report);
 
 		/// <summary>"Content\Scenes/Main.KA7" becomes "content/scenes/main.ka7".</summary>
 		static std::string Normalize(const std::filesystem::path& _path);
+
+		/// <summary>Folder of the engine's own assets, from the project root.</summary>
+		static constexpr const char* ENGINE_CONTENT = "KEngine/Content";
+
+		/// <summary>
+		/// The file on the disk for a Content path. "Content/<Folder>/_internal/<File>" names an asset of the engine (Default.png,
+		/// DefaultFont, the built-in shaders...): it lives in KEngine/Content/<Folder>/<File>, so Content/ holds only the game.
+		/// A pak stores it under its Content name. Any other path comes back as it is.
+		/// </summary>
+		static std::filesystem::path DiskPath(const std::filesystem::path& _path);
 	};
 }

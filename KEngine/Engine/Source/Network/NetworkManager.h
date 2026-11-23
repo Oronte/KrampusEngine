@@ -261,7 +261,7 @@ namespace Krampus
 		/// <summary>Join with the address and port of the Network settings.</summary>
 		void Join();
 
-		// ---- Steam (needs the Steam client running and the Steamworks SDK in ThirdParty, see SteamNet.h)
+		// ---- Steam (needs the Steam client running and the Steamworks SDK in KEngine/ThirdParty, see SteamNet.h)
 
 		/// <summary>Steam AppID (480 = the test app of Valve). Set before the first Steam call.</summary>
 		int										steamAppId		= 480;

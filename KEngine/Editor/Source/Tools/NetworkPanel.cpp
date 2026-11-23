@@ -173,7 +173,7 @@ namespace Krampus
 		if (ImGui::CollapsingHeader("Steam", ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			if (!SteamNet::IsCompiled())
-				ImGui::TextDisabled("Steamworks SDK not found when the engine was built (ThirdParty/Steamworks/sdk): see Tutorial, Steam");
+				ImGui::TextDisabled("Steamworks SDK not found when the engine was built (KEngine/ThirdParty/Steamworks/sdk): see Tutorial, Steam");
 			else
 			{
 				const bool _offline = _net->GetRole() == NetRole::Offline;

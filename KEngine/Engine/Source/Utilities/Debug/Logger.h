@@ -60,7 +60,7 @@ namespace Krampus
         static inline std::vector<Entry>        pendingEntries;
         static inline std::mutex                entriesMutex;
 
-        static inline std::string               logsDir             = "Settings/Logs/";
+        static inline std::string               logsDir             = "Saved/Logs/";
         static inline std::string               logsFileName        = "log.txt";
 
         static inline std::string               logsPath            = logsDir + logsFileName;

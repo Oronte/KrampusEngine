@@ -62,7 +62,7 @@ Bool Krampus::Texture::LoadFromFile(const String& _filename, const Bool& _rgb, c
 	std::size_t _size = 0;
 	if (AssetPack::Find(_filename, _data, _size))	// a packed game has its files in its exe
 		return texture->loadFromMemory(_data, _size, _rgb, _area);
-	return texture->loadFromFile(std::filesystem::path(_filename), _rgb, _area);
+	return texture->loadFromFile(AssetPack::DiskPath(_filename), _rgb, _area);
 }
 
 Bool Krampus::Texture::LoadFromMemory(const void* _data, const std::size_t& _size, const Bool& _rgb, const IRect& _area)

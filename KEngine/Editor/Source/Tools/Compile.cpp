@@ -232,9 +232,9 @@ void Krampus::StartCompile()
 
 namespace
 {
-	const std::filesystem::path DEFAULT_PACKAGE_ROOT = "Bin/windows-x64/Ship/Package";
+	const std::filesystem::path DEFAULT_PACKAGE_ROOT = "Binaries/windows-x64/Ship/Package";
 
-	/// <summary>The name of the game as a file name (what CMake/Package.cmake does): no \ / : * ? " < > |, no dot or space at the end.</summary>
+	/// <summary>The name of the game as a file name (what KEngine/CMake/Package.cmake does): no \ / : * ? " < > |, no dot or space at the end.</summary>
 	std::string PackageName(const std::string& _gameName)
 	{
 		std::string _name;
@@ -349,7 +349,7 @@ void StartPackage(Engine* _engine, std::optional<std::filesystem::path> _chosen)
 	if (_chosen->filename() == std::filesystem::path(PackageName(_ship.gameName)) && std::filesystem::exists(*_chosen / "BuildInfo.txt", _error))
 		_chosen = _chosen->parent_path();
 
-	// Remembered in the settings (CMake/Package.cmake reads them): the default folder stays written as "nothing".
+	// Remembered in the settings (KEngine/CMake/Package.cmake reads them): the default folder stays written as "nothing".
 	const bool _isDefault = std::filesystem::equivalent(*_chosen, DEFAULT_PACKAGE_ROOT, _error);
 	_ship.packageFolder = _isDefault ? std::string() : _chosen->generic_string();
 	if (!_settings.Save()) LOG_WARNING("Package Game: the settings could not be saved, the package goes to " + PackageRoot(_ship).generic_string());

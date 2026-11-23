@@ -38,7 +38,7 @@ foreach(DLL ${DLLS})
     endif()
 endforeach()
 
-# Steam: the game finds steam_api64.dll next to the exe (nothing to copy when the SDK is not in ThirdParty).
+# Steam: the game finds steam_api64.dll next to the exe (nothing to copy when the SDK is not in KEngine/ThirdParty).
 if(STEAM_BIN_DIR AND EXISTS "${STEAM_BIN_DIR}/steam_api64.dll")
     file(COPY_FILE "${STEAM_BIN_DIR}/steam_api64.dll" "${OUT_DIR}/steam_api64.dll" ONLY_IF_DIFFERENT)
 endif()

@@ -47,7 +47,7 @@ Bool Krampus::Image::LoadFromFile(const String& _filename)
 	std::size_t _size = 0;
 	if (AssetPack::Find(_filename, _data, _size))
 		return image.loadFromMemory(_data, _size);
-	return image.loadFromFile(std::filesystem::path(_filename));
+	return image.loadFromFile(AssetPack::DiskPath(_filename));
 }
 
 Bool Krampus::Image::LoadFromMemory(const void* _data, const std::size_t& _size)

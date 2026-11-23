@@ -1,4 +1,5 @@
 #include "EditorThumbnails.h"
+#include "Core/AssetPack.h"
 
 using namespace Krampus;
 
@@ -11,8 +12,9 @@ namespace
 	}
 }
 
-sf::Texture* Krampus::ThumbnailOf(const std::filesystem::path& _path)
+sf::Texture* Krampus::ThumbnailOf(const std::filesystem::path& _contentPath)
 {
+	const std::filesystem::path _path = AssetPack::DiskPath(_contentPath);	// Content/Textures/_internal/X = KEngine/Content/Textures/X
 	std::unordered_map<std::string, std::unique_ptr<sf::Texture>>& _cache = Cache();
 	const std::string _key = _path.string();
 

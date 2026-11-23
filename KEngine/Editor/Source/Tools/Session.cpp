@@ -64,40 +64,77 @@ void Krampus::RestoreSession(EditorContext& _context)
 	LOG_MSG("Game reloaded: scene " + (_scene.empty() ? std::string("(not saved)") : _scene) + " restored with its unsaved changes.");
 }
 
-void Krampus::MoveOldEditorFiles()
+namespace
 {
-	// Each file (and the undo folder) goes to Settings/Editor, unless one is already there. The newest old folder comes first
-	// in OLD_EDITOR_DATA_DIRECTORIES, so its files win.
-	for (const std::filesystem::path& _oldDirectory : OLD_EDITOR_DATA_DIRECTORIES)
+	// A file the editor makes as it works (Saved/Editor: _undo, _play_snapshot.ka7, session.txt...), not a preference (Settings/Editor).
+	bool IsEditorWorkFile(const std::filesystem::path& _path)
+	{
+		const std::string _name = _path.filename().string();
+		return _name.rfind('_', 0) == 0 || _name == "session.txt";
+	}
+
+	// Moves every file and folder of _directory with _where(entry) (an empty path = stays), then removes _directory if it is
+	// empty. What is already at the target wins: the old one is dropped.
+	template<typename Where>
+	int MoveFolder(const std::filesystem::path& _directory, const Where& _where)
 	{
 		std::error_code _error;
-		if (!std::filesystem::is_directory(_oldDirectory, _error)) continue;
+		if (!std::filesystem::is_directory(_directory, _error)) return 0;
 
-		std::filesystem::create_directories(EDITOR_DATA_DIRECTORY, _error);
 		std::vector<std::filesystem::path> _old;	// listed first: the folder is changed while it is walked otherwise
-		for (const std::filesystem::directory_entry& _entry : std::filesystem::directory_iterator(_oldDirectory, _error))
+		for (const std::filesystem::directory_entry& _entry : std::filesystem::directory_iterator(_directory, _error))
 			_old.push_back(_entry.path());
 
 		int _moved = 0;
 		for (const std::filesystem::path& _path : _old)
 		{
-			const std::filesystem::path _target = EDITOR_DATA_DIRECTORY / _path.filename();
+			const std::filesystem::path _target = _where(_path);
+			if (_target.empty()) continue;
 			if (std::filesystem::exists(_target, _error))
 			{
 				std::filesystem::remove_all(_path, _error);
 				continue;
 			}
+			std::filesystem::create_directories(_target.parent_path(), _error);
 			std::filesystem::rename(_path, _target, _error);
 			if (!_error) ++_moved;
 		}
-		if (std::filesystem::is_empty(_oldDirectory, _error))
-			std::filesystem::remove(_oldDirectory, _error);
+		if (std::filesystem::is_empty(_directory, _error))
+			std::filesystem::remove(_directory, _error);
 		if (_moved > 0)
-			LOG_MSG("Editor: " + std::to_string(_moved) + " editor file(s) moved from " + _oldDirectory.generic_string() + " to " + EDITOR_DATA_DIRECTORY.generic_string());
+			LOG_MSG("Editor: " + std::to_string(_moved) + " file(s) moved out of " + _directory.generic_string());
+		return _moved;
 	}
+}
+
+void Krampus::MoveOldEditorFiles()
+{
+	std::error_code _error;
+	std::filesystem::create_directories(EDITOR_DATA_DIRECTORY, _error);
+	std::filesystem::create_directories(EDITOR_SAVED_DIRECTORY, _error);
+
+	const auto _editorFile = [](const std::filesystem::path& _path)
+	{
+		return (IsEditorWorkFile(_path) ? EDITOR_SAVED_DIRECTORY : EDITOR_DATA_DIRECTORY) / _path.filename();
+	};
+
+	// Content/Editor, Content/_internal/Editor (older versions): the newest comes first in OLD_EDITOR_DATA_DIRECTORIES, so its files win.
+	for (const std::filesystem::path& _oldDirectory : OLD_EDITOR_DATA_DIRECTORIES)
+		MoveFolder(_oldDirectory, _editorFile);
+
+	// The work files once kept with the preferences in Settings/Editor.
+	MoveFolder(EDITOR_DATA_DIRECTORY, [](const std::filesystem::path& _path)
+	{
+		return IsEditorWorkFile(_path) ? EDITOR_SAVED_DIRECTORY / _path.filename() : std::filesystem::path();
+	});
+
+	// Settings/Logs (older versions): the logs go to Saved/Logs, the crash reports to Saved/Crashes.
+	MoveFolder("Settings/Logs", [](const std::filesystem::path& _path)
+	{
+		return _path.filename() == "Crashes" ? std::filesystem::path("Saved/Crashes") : std::filesystem::path("Saved/Logs") / _path.filename();
+	});
 
 	// Content/_internal held nothing but the editor's folder.
-	std::error_code _error;
 	if (std::filesystem::is_directory("Content/_internal", _error) && std::filesystem::is_empty("Content/_internal", _error))
 		std::filesystem::remove("Content/_internal", _error);
 }

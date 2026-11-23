@@ -15,13 +15,13 @@ target_precompile_headers(Engine PRIVATE Source/Utilities/Macro.h)
 
 target_include_directories(Engine PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/Source
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/include
-    ${CMAKE_SOURCE_DIR}/ThirdParty/box2d-3.1.1/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/box2d-3.1.1/include
 )
 
 target_link_directories(Engine PUBLIC
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/lib
-    ${CMAKE_SOURCE_DIR}/ThirdParty/box2d-3.1.1/lib
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/lib
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/box2d-3.1.1/lib
 )
 
 target_compile_definitions(Engine PUBLIC
@@ -46,14 +46,14 @@ endif()
 
 set_target_properties(Engine PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY
-        "${CMAKE_SOURCE_DIR}/Bin/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Engine"
+        "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Engine"
     PDB_OUTPUT_DIRECTORY
-        "${CMAKE_SOURCE_DIR}/Bin/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Engine"
+        "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Engine"
 )
 
-# Steam (multiplayer through Steam, Network/SteamNet.*): only when the Steamworks SDK is in ThirdParty/Steamworks/sdk.
+# Steam (multiplayer through Steam, Network/SteamNet.*): only when the Steamworks SDK is in KEngine/ThirdParty/Steamworks/sdk.
 # Without it the engine builds as before and the Steam functions say that this build has no Steam.
-set(STEAMWORKS_DIR "${CMAKE_SOURCE_DIR}/ThirdParty/Steamworks/sdk")
+set(STEAMWORKS_DIR "${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/Steamworks/sdk")
 if(EXISTS "${STEAMWORKS_DIR}/public/steam/steam_api.h")
     target_compile_definitions(Engine PUBLIC KRAMPUS_STEAM=1)
     target_include_directories(Engine PUBLIC "${STEAMWORKS_DIR}/public")
@@ -61,5 +61,5 @@ if(EXISTS "${STEAMWORKS_DIR}/public/steam/steam_api.h")
     target_link_libraries(Engine PUBLIC steam_api64)
     message(STATUS "Steam: SDK found, multiplayer through Steam enabled")
 else()
-    message(STATUS "Steam: SDK not found in ThirdParty/Steamworks/sdk, Steam multiplayer disabled")
+    message(STATUS "Steam: SDK not found in KEngine/ThirdParty/Steamworks/sdk, Steam multiplayer disabled")
 endif()

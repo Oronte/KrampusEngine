@@ -45,7 +45,7 @@ namespace
 	std::filesystem::file_time_type TimeOf(const std::filesystem::path& _path)
 	{
 		std::error_code _error;
-		const auto _time = std::filesystem::last_write_time(_path, _error);
+		const auto _time = std::filesystem::last_write_time(AssetPack::DiskPath(_path), _error);
 		return _error ? std::filesystem::file_time_type() : _time;
 	}
 
@@ -162,13 +162,20 @@ std::vector<std::string> ShaderLibrary::List()
 {
 	std::vector<std::string> _names;
 	std::error_code _error;
-	if (!std::filesystem::is_directory(Folder(), _error)) return _names;
-	for (const auto& _entry : std::filesystem::recursive_directory_iterator(Folder(), _error))
+	// The game's shaders (Content/Shaders), then the engine's (KEngine/Content/Shaders), named "_internal/<name>".
+	const std::pair<std::filesystem::path, std::string> _roots[] = {
+		{ Folder(), "" },
+		{ std::filesystem::path(AssetPack::ENGINE_CONTENT) / "Shaders", "_internal/" } };
+	for (const auto& [_root, _prefix] : _roots)
 	{
-		if (!_entry.is_regular_file() || _entry.path().extension() != FRAGMENT) continue;
-		std::filesystem::path _relative = std::filesystem::relative(_entry.path(), Folder(), _error);
-		_relative.replace_extension();
-		_names.push_back(_relative.generic_string());
+		if (!std::filesystem::is_directory(_root, _error)) continue;
+		for (const auto& _entry : std::filesystem::recursive_directory_iterator(_root, _error))
+		{
+			if (!_entry.is_regular_file() || _entry.path().extension() != FRAGMENT) continue;
+			std::filesystem::path _relative = std::filesystem::relative(_entry.path(), _root, _error);
+			_relative.replace_extension();
+			_names.push_back(_prefix + _relative.generic_string());
+		}
 	}
 	std::sort(_names.begin(), _names.end());
 	return _names;
@@ -177,16 +184,16 @@ std::vector<std::string> ShaderLibrary::List()
 bool ShaderLibrary::Save(const std::string& _name, const std::string& _fragment, const std::string& _vertex)
 {
 	std::error_code _error;
-	std::filesystem::create_directories(FragmentPath(_name).parent_path(), _error);
+	std::filesystem::create_directories(AssetPack::DiskPath(FragmentPath(_name)).parent_path(), _error);
 	{
-		std::ofstream _file(FragmentPath(_name), std::ios::trunc | std::ios::binary);
+		std::ofstream _file(AssetPack::DiskPath(FragmentPath(_name)), std::ios::trunc | std::ios::binary);
 		if (!_file.is_open()) return false;
 		_file << _fragment;
 	}
-	if (Trim(_vertex).empty()) std::filesystem::remove(VertexPath(_name), _error);
+	if (Trim(_vertex).empty()) std::filesystem::remove(AssetPack::DiskPath(VertexPath(_name)), _error);
 	else
 	{
-		std::ofstream _file(VertexPath(_name), std::ios::trunc | std::ios::binary);
+		std::ofstream _file(AssetPack::DiskPath(VertexPath(_name)), std::ios::trunc | std::ios::binary);
 		_file << _vertex;
 	}
 	Entry& _entry = Cache()[_name];
@@ -222,7 +229,7 @@ void ShaderLibrary::CheckChanges()
 	for (auto& [_name, _entry] : Cache())
 	{
 		if (_name.rfind("__", 0) == 0) continue;	// a preview has no file
-		const bool _hasVertex = std::filesystem::exists(VertexPath(_name));
+		const bool _hasVertex = std::filesystem::exists(AssetPack::DiskPath(VertexPath(_name)));
 		if (TimeOf(FragmentPath(_name)) == _entry.fragmentTime && TimeOf(VertexPath(_name)) == _entry.vertexTime && _hasVertex == _entry.hadVertex) continue;
 		Compile(_name, _entry);
 		const std::string _copy = _name;

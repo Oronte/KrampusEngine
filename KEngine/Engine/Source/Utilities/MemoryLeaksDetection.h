@@ -11,7 +11,7 @@
 
 namespace Krampus
 {
-    constexpr inline const char* LEAK_LOG_PATH = "Settings/Logs/memory_leaks.txt";
+    constexpr inline const char* LEAK_LOG_PATH = "Saved/Logs/memory_leaks.txt";
 
     inline std::ofstream g_LeakFile;
 

@@ -37,8 +37,8 @@ std::shared_ptr<sf::Texture> Krampus::TextureManager::LoadOrGetSharedTexture(con
 	std::size_t _length = 0;
 	if (AssetPack::Find(_finalPath, _bytes, _length))	// a packed game has its files in its exe
 		_loaded = _rect == IRect() ? _texture->loadFromMemory(_bytes, _length) : _texture->loadFromMemory(_bytes, _length, false, _rect);
-	else if (_rect == IRect()) _loaded = _texture->loadFromFile(_finalPath);
-	else _loaded = _texture->loadFromFile(_finalPath, false, _rect);
+	else if (_rect == IRect()) _loaded = _texture->loadFromFile(AssetPack::DiskPath(_finalPath));
+	else _loaded = _texture->loadFromFile(AssetPack::DiskPath(_finalPath), false, _rect);
 
 	if (!_loaded)
 	{

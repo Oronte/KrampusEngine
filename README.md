@@ -1,4 +1,4 @@
-![KrampusEngine](Content/Textures/_internal/KrampusEngineBanner.png)
+![KrampusEngine](KEngine/Content/Textures/KrampusEngineBanner.png)
 
 <h1 align="center">KrampusEngine</h1>
 
@@ -22,7 +22,7 @@ KrampusEngine is a personal engineering project: a complete 2D engine with its o
 
 The workflow is close to the one of a commercial engine: build scenes in the editor, write gameplay in C++ and see it hot reloaded in seconds, press **Play** to test, and package a standalone game for any Windows PC with one command.
 
-![Editor](ReadMe/Editor.png)
+![Editor](Docs/Editor.png)
 
 ## Table of contents
 
@@ -142,7 +142,7 @@ cmake --preset windows-vs2026
 cmake --build --preset vs2026-debug
 ```
 
-Then open `Intermediate/KrampusEngine.slnx` in Visual Studio and press **F5**: `Editor` is the startup project and runs from the repository root. To start it without Visual Studio, run `Bin/windows-x64/Debug/Editor/Krampus Engine.exe` with the repository root as the working directory.
+Then open `Intermediate/KrampusEngine.slnx` in Visual Studio and press **F5**: `Editor` is the startup project and runs from the repository root. To start it without Visual Studio, run `Binaries/windows-x64/Debug/Editor/Krampus Engine.exe` with the repository root as the working directory.
 
 > Run `cmake --preset windows-vs2026` again after adding or removing source files: the solution is generated from the files on disk.
 
@@ -213,7 +213,7 @@ Ship.bat
 ```
 
 The result is a folder that runs on a PC with nothing installed, in the folder chosen in the editor (Settings > Ship > packageFolder,
-by default `Bin/windows-x64/Ship/Package`), named after the game:
+by default `Binaries/windows-x64/Ship/Package`), named after the game:
 
 ```
 <Game>/
@@ -249,23 +249,38 @@ Each frame, the engine polls the network and input, updates the layer stack (lev
 
 ```
 KrampusEngine/
-├── CMake/          packaging and DLL copy scripts
-├── Content/        everything the game loads
-│   ├── Scenes/         .ka7 scenes
+├── KrampusEngine.kproject   double-click: opens the project in the editor
+├── README.md
+│
+├── Content/        YOUR GAME, and nothing else
+│   ├── Scenes/         .ka7 scenes (levels, menus)
 │   ├── Scripts/        C++ gameplay scripts (compiled into the game module)
-│   ├── Shapes/         .kshape polygons made in the Shape Editor
 │   ├── Textures/  Audio/  Fonts/  Shaders/
-│   └── */_internal/    engine files, hidden from the Content browser
-├── KEngine/        all the C++ code
-│   ├── Editor/         editor host (Main.cpp, crash reporter) and tools (Source/Tools)
-│   ├── Engine/         the engine library (Source/Actors, Components, Core, Graphics, Managers, Network, Reflection, Scene, UI...)
+│   └── Shapes/         .kshape polygons made in the Shape Editor
+├── Settings/       the project's settings, kept in git
+│   ├── EngineSettings.cfg  GameplayTags.cfg   (packed with the game)
+│   └── Editor/         editor preferences: layout, theme, shortcuts
+├── Saved/          written while running, safe to delete (except SaveGames/)
+│   ├── Logs/  Crashes/  Screenshots/  SaveGames/
+│   └── Editor/         undo steps, Play snapshot, session, clipboard
+│
+├── KEngine/        the engine: you normally never touch it
+│   ├── Engine/         engine library (Source/Actors, Components, Core, Graphics, Managers, Network, Reflection, Scene, UI...)
 │   ├── Game/           game entry point
-│   └── Ship/           standalone game target and Package step
-├── Settings/       EngineSettings.cfg, GameplayTags.cfg, Editor/ (editor files), Logs/
-├── Intermediate/   generated Visual Studio solution (cmake --preset windows-vs2026)
-├── ThirdParty/     SFML, box2d, Dear ImGui + ImGui-SFML
+│   ├── Editor/         editor host (Main.cpp, crash reporter) and tools (Source/Tools)
+│   ├── Ship/           standalone game, launcher, PackTool
+│   ├── Content/        engine assets (default texture and font, built-in shaders, logos)
+│   ├── CMake/          packaging and DLL copy scripts
+│   └── ThirdParty/     SFML, box2d, Dear ImGui + ImGui-SFML, Steamworks
+│
+├── Binaries/       built executables (Debug / Release / Ship) and the packaged game
+├── Intermediate/   generated Visual Studio solution, disposable (cmake --preset windows-vs2026)
+├── Docs/           documentation pictures
+├── CMakeLists.txt  CMakePresets.json
 └── Ship.bat        builds the packaged game
 ```
+
+Engine assets keep their old names in scenes and code (`_internal/Default`, `_internal/DefaultFont`, `_internal/Post/Vignette`...): the engine reads them from `KEngine/Content` (`AssetPack::DiskPath`) and packs them into the game's pak under those names. Binaries/, Intermediate/ and Saved/ are not in git.
 
 ## Third-party libraries
 

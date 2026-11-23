@@ -401,12 +401,13 @@ FodyWeavers.xsd
 *.sln.iml
 
 Logs/
-Bin/
+Binaries/
 Saves/
 Build/
 Intermediate/
 .idea/
-Docs/
+Docs/Api/
+Docs/Build/
 graphify-out/
 
 CLAUDE.md
@@ -414,10 +415,5 @@ CLAUDE.md
 *.sln
 *.vcxproj
 *.vcxproj.filters
-# KrampusEngine: files the editor rewrites at every session, logs, tool output
-Settings/Editor/_play_snapshot.ka7
-Settings/Editor/_reload_backup.ka7
-Settings/Editor/_undo/
-Settings/Editor/session.txt
-Settings/Editor/_clipboard.ka7
-Settings/Logs/
+# KrampusEngine: Saved/ = what the engine and the editor write as they run (logs, crashes, screenshots, saves, undo...)
+Saved/

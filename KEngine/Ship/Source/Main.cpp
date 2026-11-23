@@ -1,4 +1,4 @@
-// The game alone, without the editor: this is what a Ship build packages (see KEngine/Ship/CMakeLists.txt and CMake/Package.cmake).
+// The game alone, without the editor: this is what a Ship build packages (see KEngine/Ship/CMakeLists.txt and KEngine/CMake/Package.cmake).
 // It makes the engine, lets the game choose its first scene (KEngine/Game/Source/GameEntry.cpp) and runs until the window is closed.
 
 #define NOMINMAX
@@ -17,7 +17,7 @@
 
 namespace
 {
-	// A packaged game (CMake/Package.cmake) is laid out like this:
+	// A packaged game (KEngine/CMake/Package.cmake) is laid out like this:
 	//     <Game>/<Game>.exe              the launcher (KEngine/Ship/Launcher): starts the game below
 	//     <Game>/Binaries/<Game>.exe     this program, with its DLLs
 	//     <Game>/Content/<Game>.pak      the assets

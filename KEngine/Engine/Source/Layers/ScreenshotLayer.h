@@ -11,7 +11,7 @@ namespace Krampus
 	class ScreenshotLayer : public Layer
 	{
 		sf::Keyboard::Key	captureKey	= sf::Keyboard::Key::F12;
-		std::string			directory	= "Content/Screenshots/";
+		std::string			directory	= "Saved/Screenshots/";
 		bool				pending		= false;
 
 	public:

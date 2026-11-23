@@ -54,7 +54,7 @@ namespace Krampus
 	{
 	public:
 		const char* Title() const override { return "Logger"; }
-		const char* Description() const override { return "What is written to the log file (Settings/Logs/log.txt) and the Console, and the sounds that go with it."; }
+		const char* Description() const override { return "What is written to the log file (Saved/Logs/log.txt) and the Console, and the sounds that go with it."; }
 		void ResetToDefaults() override;
 	};
 

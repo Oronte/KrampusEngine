@@ -394,7 +394,7 @@ const std::vector<SteamLobby>& SteamNet::GetLobbies() const
 	return impl ? impl->lobbies : none;
 }
 
-#else	// no Steamworks SDK in ThirdParty: the same functions, doing nothing
+#else	// no Steamworks SDK in KEngine/ThirdParty: the same functions, doing nothing
 
 struct SteamNet::Impl { };
 
@@ -405,7 +405,7 @@ bool SteamNet::IsReady() const { return false; }
 
 bool SteamNet::Init(const int)
 {
-	lastError = "this build has no Steam (put the Steamworks SDK in ThirdParty/Steamworks/sdk and rebuild)";
+	lastError = "this build has no Steam (put the Steamworks SDK in KEngine/ThirdParty/Steamworks/sdk and rebuild)";
 	return false;
 }
 

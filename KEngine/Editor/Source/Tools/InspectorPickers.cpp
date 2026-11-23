@@ -1,6 +1,7 @@
 #include "EditorContext.h"
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
+#include "Core/AssetPack.h"
 #include "Reflection/Reflection.h"
 #include "Graphics/Resources/Animation.h"
 #include "UI/Widgets/Widget.h"
@@ -55,14 +56,18 @@ namespace Krampus::InspectorInternal
 		if (!_refresh) return _list;
 
 		_list.clear();
-		const std::filesystem::path _root = CONTENT_DIRECTORY / FolderOf(_kind);
+		// The game's files (Content/<Folder>), then the engine's (KEngine/Content/<Folder>), named "_internal/<file>".
+		const std::pair<std::filesystem::path, std::string> _roots[] = {
+			{ CONTENT_DIRECTORY / FolderOf(_kind), "" },
+			{ std::filesystem::path(AssetPack::ENGINE_CONTENT) / FolderOf(_kind), "_internal/" } };
 		std::error_code _error;
-		for (const auto& _entry : std::filesystem::recursive_directory_iterator(_root, _error))
-		{
-			if (!_entry.is_regular_file()) continue;
-			if (!HasAssetExtension(_kind, Lower(_entry.path().extension().string()))) continue;
-			_list.push_back(std::filesystem::relative(_entry.path(), _root).generic_string());
-		}
+		for (const auto& [_root, _prefix] : _roots)
+			for (const auto& _entry : std::filesystem::recursive_directory_iterator(_root, _error))
+			{
+				if (!_entry.is_regular_file()) continue;
+				if (!HasAssetExtension(_kind, Lower(_entry.path().extension().string()))) continue;
+				_list.push_back(_prefix + std::filesystem::relative(_entry.path(), _root).generic_string());
+			}
 		std::sort(_list.begin(), _list.end());
 		return _list;
 	}

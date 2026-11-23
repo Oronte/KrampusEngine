@@ -67,7 +67,7 @@ public:
     static inline const Short  CURRENT_VERSION = 1;
 
     /// <summary>Default save directory in dev build.</summary>
-    static inline const String SAVE_DIRECTORY  = String(CONTENT_PATH + "Saves/");
+    static inline const String SAVE_DIRECTORY  = String(SAVED_PATH + "SaveGames/");
 
     /// <summary>File extension for Krampus save files.</summary>
     static inline const String SAVE_EXTENSION  = String(".ksave");

@@ -1,5 +1,5 @@
 // Crash reporter of the editor host (Editor.exe only, never the game). When the editor crashes it writes a report in
-// Settings/Logs/Crashes/Crash_<date>/ (call stack, minidump, log, last undo snapshot) and starts Editor.exe again in "reporter" mode,
+// Saved/Crashes/Crash_<date>/ (call stack, minidump, log, last undo snapshot) and starts Editor.exe again in "reporter" mode,
 // which shows a dialog to open the report folder or restart the editor.
 #pragma once
 

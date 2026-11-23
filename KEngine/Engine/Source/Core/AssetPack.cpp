@@ -67,6 +67,22 @@ std::string AssetPack::Normalize(const std::filesystem::path& _path)
 	return _text;
 }
 
+std::filesystem::path AssetPack::DiskPath(const std::filesystem::path& _path)
+{
+	const std::string _text = _path.generic_string();
+	const std::size_t _internal = _text.find("/_internal/");
+	if (_internal == std::string::npos) return _path;
+
+	// "<root>/Content/<Folder>/_internal/<File>" -> "<root>/KEngine/Content/<Folder>/<File>"
+	const std::size_t _content = _text.rfind("Content/", _internal);
+	if (_content == std::string::npos || (_content > 0 && _text[_content - 1] != '/')) return _path;
+	const std::size_t _folderStart = _content + std::strlen("Content/");
+	if (_folderStart >= _internal || _text.find('/', _folderStart) != _internal) return _path;	// exactly one folder in between
+
+	return _text.substr(0, _content) + ENGINE_CONTENT + "/" + _text.substr(_folderStart, _internal - _folderStart) + "/"
+		+ _text.substr(_internal + std::strlen("/_internal/"));
+}
+
 bool AssetPack::Mount(const std::filesystem::path& _exe)
 {
 	std::ifstream _file(_exe, std::ios::binary);
@@ -148,7 +164,7 @@ bool AssetPack::Exists(const std::filesystem::path& _path)
 	if (Find(_path.generic_string(), _data, _size)) return true;
 
 	std::error_code _error;
-	return std::filesystem::exists(_path, _error);
+	return std::filesystem::exists(DiskPath(_path), _error);
 }
 
 bool AssetPack::ReadAll(const std::filesystem::path& _path, std::vector<std::uint8_t>& _out)
@@ -161,7 +177,7 @@ bool AssetPack::ReadAll(const std::filesystem::path& _path, std::vector<std::uin
 		return true;
 	}
 
-	std::ifstream _file(_path, std::ios::binary);
+	std::ifstream _file(DiskPath(_path), std::ios::binary);
 	if (!_file) return false;
 	_out.assign(std::istreambuf_iterator<char>(_file), std::istreambuf_iterator<char>());
 	return true;
@@ -174,7 +190,7 @@ std::unique_ptr<std::istream> AssetPack::OpenStream(const std::filesystem::path&
 	if (Find(_path.generic_string(), _data, _size))
 		return std::make_unique<std::istringstream>(std::string(reinterpret_cast<const char*>(_data), _size), std::ios::binary);
 
-	auto _file = std::make_unique<std::ifstream>(_path, std::ios::binary);
+	auto _file = std::make_unique<std::ifstream>(DiskPath(_path), std::ios::binary);
 	if (!*_file) return nullptr;
 	return _file;
 }
@@ -202,7 +218,19 @@ bool AssetPack::BuildPak(const std::filesystem::path& _projectRoot, const std::f
 		return false;
 	}
 
-	// And the settings files at the top of Settings/ (EngineSettings.cfg, GameplayTags.cfg): never Settings/Logs or Settings/Editor.
+	// The assets of the engine (KEngine/Content/<Folder>/<File>), under the name the game asks for: Content/<Folder>/_internal/<File>.
+	const fs::path _engine = _projectRoot / ENGINE_CONTENT;
+	for (const fs::directory_entry& _entry : fs::recursive_directory_iterator(_engine, _error))
+	{
+		if (!_entry.is_regular_file()) continue;
+		const fs::path _relative = fs::relative(_entry.path(), _engine, _error);
+		auto _part = _relative.begin();
+		fs::path _name = fs::path("Content") / *_part / "_internal";
+		for (++_part; _part != _relative.end(); ++_part) _name /= *_part;
+		_files.push_back({ Normalize(_name), _entry.path(), static_cast<std::uint64_t>(_entry.file_size(_error)) });
+	}
+
+	// And the settings files at the top of Settings/ (EngineSettings.cfg, GameplayTags.cfg): never Settings/Editor.
 	for (const fs::directory_entry& _entry : fs::directory_iterator(_projectRoot / "Settings", _error))
 		if (_entry.is_regular_file() && _entry.path().extension() == ".cfg")
 			_files.push_back({ Normalize(fs::relative(_entry.path(), _projectRoot, _error)), _entry.path(), static_cast<std::uint64_t>(_entry.file_size(_error)) });

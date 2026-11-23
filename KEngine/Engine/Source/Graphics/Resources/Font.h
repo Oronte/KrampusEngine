@@ -68,7 +68,7 @@ namespace Krampus
 			std::size_t _size = 0;
 			if (AssetPack::Find(_path, _data, _size))	// a packed game has its files in its exe (the bytes stay in memory for the whole run)
 				return font.openFromMemory(_data, _size);
-			return font.openFromFile(_path);
+			return font.openFromFile(AssetPack::DiskPath(_path));
 		}
 
 		/// <summary>

@@ -20,7 +20,7 @@ std::shared_ptr<sf::SoundBuffer> Krampus::AudioManager::LoadOrGetSoundBuffer(con
 	std::shared_ptr<sf::SoundBuffer> _buffer = std::make_shared<sf::SoundBuffer>();
 	const std::uint8_t* _bytes = nullptr;
 	std::size_t _length = 0;
-	const bool _loaded = AssetPack::Find(_path, _bytes, _length) ? _buffer->loadFromMemory(_bytes, _length) : _buffer->loadFromFile(_path);
+	const bool _loaded = AssetPack::Find(_path, _bytes, _length) ? _buffer->loadFromMemory(_bytes, _length) : _buffer->loadFromFile(AssetPack::DiskPath(_path));
 	if (!_loaded)
 	{
 		LOG_ERROR("Audio: cannot load sound " + _path + " (it stays silent)");

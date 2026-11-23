@@ -3,7 +3,7 @@
 // PackTool --icon <picture> <exe> [<exe>...]
 //     Puts an icon in the exes (what the Explorer, the taskbar and the shortcuts show). The picture is a .ico (used as it is) or a
 //     .png / .jpg / .bmp / .tga (made square, then stored at 256, 64, 48, 32, 24 and 16 pixels).
-// Run by the Package target (KEngine/Ship/CMakeLists.txt, CMake/Package.cmake).
+// Run by the Package target (KEngine/Ship/CMakeLists.txt, KEngine/CMake/Package.cmake).
 
 #include "Core/AssetPack.h"
 #include <SFML/Graphics/Image.hpp>

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(Editor LANGUAGES CXX)
 
-set(BIN_DIR "${CMAKE_SOURCE_DIR}/Bin/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Editor")
+set(BIN_DIR "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Editor")
 
 # ---------------------------------------------------------------------------------------------------------------
 # EditorModule.dll = Engine + Game + the editor tools (ImGui panels, play mode...).
@@ -14,15 +14,15 @@ add_library(EditorModule SHARED ${EDITOR_HEADERS} ${EDITOR_SOURCES} $<TARGET_OBJ
 
 target_include_directories(EditorModule PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/Tools
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/include
-    ${CMAKE_SOURCE_DIR}/ThirdParty/box2d-3.1.1/include
-    ${CMAKE_SOURCE_DIR}/ThirdParty/ImGui/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/box2d-3.1.1/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/ImGui/include
 )
 
 target_link_directories(EditorModule PRIVATE
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/lib
-    ${CMAKE_SOURCE_DIR}/ThirdParty/box2d-3.1.1/lib
-    ${CMAKE_SOURCE_DIR}/ThirdParty/ImGui/lib
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/lib
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/box2d-3.1.1/lib
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/ImGui/lib
 )
 
 target_link_libraries(EditorModule PRIVATE
@@ -88,11 +88,11 @@ target_link_libraries(Editor PRIVATE dbghelp shell32 advapi32)
 add_dependencies(Editor EditorModule)
 
 target_include_directories(Editor PRIVATE
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/include
 )
 
 target_link_directories(Editor PRIVATE
-    ${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/lib
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/lib
 )
 
 target_link_libraries(Editor PRIVATE
@@ -115,16 +115,16 @@ set_target_properties(Editor PROPERTIES
 add_custom_command(TARGET Editor POST_BUILD
     COMMAND "${CMAKE_COMMAND}"
         -D "CONFIG=$<CONFIG>"
-        -D "SFML_BIN_DIR=${CMAKE_SOURCE_DIR}/ThirdParty/SFML-3.0.0/binaries"
-        -D "STEAM_BIN_DIR=${CMAKE_SOURCE_DIR}/ThirdParty/Steamworks/sdk/redistributable_bin/win64"
-        -D "OUT_DIR=${CMAKE_SOURCE_DIR}/Bin/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Editor"
-        -P "${CMAKE_SOURCE_DIR}/CMake/CopyDLLs.cmake"
+        -D "SFML_BIN_DIR=${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/binaries"
+        -D "STEAM_BIN_DIR=${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/Steamworks/sdk/redistributable_bin/win64"
+        -D "OUT_DIR=${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Editor"
+        -P "${CMAKE_SOURCE_DIR}/KEngine/CMake/CopyDLLs.cmake"
     COMMENT "Copying SFML DLLs ($<CONFIG>)..."
 )
 
 add_dependencies(Editor PackTool)
 add_custom_command(TARGET Editor POST_BUILD
-    COMMAND "$<TARGET_FILE:PackTool>" --icon "${CMAKE_SOURCE_DIR}/Content/Textures/_internal/KrampusLogo.png" "$<TARGET_FILE:Editor>"
+    COMMAND "$<TARGET_FILE:PackTool>" --icon "${CMAKE_SOURCE_DIR}/KEngine/Content/Textures/KrampusLogo.png" "$<TARGET_FILE:Editor>"
     COMMENT "Icon of the editor (KrampusLogo.png)..."
     VERBATIM
 )

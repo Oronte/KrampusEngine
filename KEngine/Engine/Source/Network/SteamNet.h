@@ -30,7 +30,7 @@ namespace Krampus
 	/// <summary>
 	/// Everything Steam: the connection to the Steam client, connections between players (Steam Networking Sockets, through the
 	/// Steam relays: no port to open, no address to type) and lobbies (find a game, invite a friend, join from the Steam overlay).
-	/// Without the Steamworks SDK in ThirdParty/Steamworks (KRAMPUS_STEAM), Init always fails and the rest does nothing.
+	/// Without the Steamworks SDK in KEngine/ThirdParty/Steamworks (KRAMPUS_STEAM), Init always fails and the rest does nothing.
 	/// Owned by NetworkManager, which calls Update every frame.
 	/// </summary>
 	class SteamNet

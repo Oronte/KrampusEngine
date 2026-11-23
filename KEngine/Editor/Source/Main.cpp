@@ -262,7 +262,7 @@ int main()
 	// The logo in the title bar and the taskbar (the exe has it too: PackTool --icon, KEngine/Editor/CMakeLists.txt), 64 px (a 650 px
 	// picture shows in the title bar but not in the taskbar).
 	sf::Image _icon;
-	if (sf::Image _logo; _logo.loadFromFile("Content/Textures/_internal/KrampusLogo.png"))
+	if (sf::Image _logo; _logo.loadFromFile("KEngine/Content/Textures/KrampusLogo.png"))
 	{
 		_icon = IconPicture(_logo);
 		_window.setIcon(_icon);

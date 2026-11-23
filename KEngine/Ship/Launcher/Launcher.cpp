@@ -1,4 +1,4 @@
-// The launcher of a packaged game: <Game>/<Game>.exe, the only program at the root of the package (CMake/Package.cmake).
+// The launcher of a packaged game: <Game>/<Game>.exe, the only program at the root of the package (KEngine/CMake/Package.cmake).
 // The game itself and its DLLs are in <Game>/Binaries (Windows only finds the DLLs of a program in its own folder, so the game
 // cannot sit at the root without them). The launcher starts Binaries/<its own name>.exe with the same command line, in the root
 // folder, and waits for it (Steam sees the game running as long as the launcher runs). Its icon is set by PackTool --icon.

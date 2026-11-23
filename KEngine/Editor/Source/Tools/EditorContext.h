@@ -67,13 +67,16 @@ namespace Krampus
 	inline const std::filesystem::path		CONTENT_DIRECTORY	= "Content";
 	inline const std::filesystem::path		SCENES_DIRECTORY	= "Content/Scenes";
 	inline const std::filesystem::path		SCRIPTS_DIRECTORY	= "Content/Scripts";
-	// Every file of the editor itself (preferences, layout, undo steps, session) is in Settings/Editor, out of Content. Files of an
-	// older version (Content/Editor, Content/_internal/Editor) are moved there at start (MoveOldEditorFiles).
+	// The editor's preferences (EditorSettings.cfg, Theme.cfg, Shortcuts.cfg, imgui.ini) are in Settings/Editor. What it makes as it
+	// works (undo steps, Play snapshot, reload backup, session, clipboard) is in Saved/Editor, which can be deleted. Files of older
+	// versions (Content/Editor, Content/_internal/Editor, the temporary files and logs once in Settings/) are moved at start
+	// (MoveOldEditorFiles).
 	inline const std::filesystem::path		EDITOR_DATA_DIRECTORY	= "Settings/Editor";
+	inline const std::filesystem::path		EDITOR_SAVED_DIRECTORY	= "Saved/Editor";
 	inline const std::filesystem::path		OLD_EDITOR_DATA_DIRECTORIES[]	= { "Content/_internal/Editor", "Content/Editor" };
-	inline const std::filesystem::path		PLAY_SNAPSHOT_PATH	= EDITOR_DATA_DIRECTORY / "_play_snapshot.ka7";	// scene saved at Play, restored at Stop
-	inline const std::filesystem::path		RELOAD_BACKUP_PATH	= EDITOR_DATA_DIRECTORY / "_reload_backup.ka7";	// scene being edited, saved before the game is reloaded
-	inline const std::filesystem::path		SESSION_FILE		= EDITOR_DATA_DIRECTORY / "session.txt";			// path of that scene
+	inline const std::filesystem::path		PLAY_SNAPSHOT_PATH	= EDITOR_SAVED_DIRECTORY / "_play_snapshot.ka7";	// scene saved at Play, restored at Stop
+	inline const std::filesystem::path		RELOAD_BACKUP_PATH	= EDITOR_SAVED_DIRECTORY / "_reload_backup.ka7";	// scene being edited, saved before the game is reloaded
+	inline const std::filesystem::path		SESSION_FILE		= EDITOR_SAVED_DIRECTORY / "session.txt";			// path of that scene
 
 	/// <returns>True for a path that has an _internal folder in it (engine and editor files, hidden from the Content panel).</returns>
 	inline bool IsInternalPath(const std::filesystem::path& _path)
@@ -83,7 +86,7 @@ namespace Krampus
 		return false;
 	}
 
-	/// <summary>Moves the files of Content/Editor and Content/_internal/Editor (older versions) to Settings/Editor. Called once when the editor starts.</summary>
+	/// <summary>Moves the editor files and logs of older versions where they go now (Settings/Editor, Saved/). Called once when the editor starts.</summary>
 	void MoveOldEditorFiles();
 
 	// Scene commands (EditorMenu.cpp)
@@ -106,7 +109,7 @@ namespace Krampus
 	/// </summary>
 	void StartShip(EditorContext& _context);
 	bool IsShipping();	// the build in progress is a package
-	/// <returns>Where the package goes: <packageFolder, or Bin/windows-x64/Ship/Package>/<gameName> (CMake/Package.cmake does the same).</returns>
+	/// <returns>Where the package goes: <packageFolder, or Binaries/windows-x64/Ship/Package>/<gameName> (KEngine/CMake/Package.cmake does the same).</returns>
 	std::filesystem::path GetPackageDirectory(const EditorContext& _context);
 	bool IsCompiling();
 	void PumpCompile();	// every frame
@@ -144,8 +147,8 @@ namespace Krampus
 	void DeleteSelection(EditorContext& _context);
 
 	// Copy / Paste / Duplicate of the selected actors, with their children, components and references (HierarchyPanel.cpp).
-	inline const std::filesystem::path		CLIPBOARD_PATH		= EDITOR_DATA_DIRECTORY / "_clipboard.ka7";		// kept between sessions
-	inline const std::filesystem::path		DUPLICATE_PATH		= EDITOR_DATA_DIRECTORY / "_duplicate.ka7";		// Duplicate leaves the clipboard alone
+	inline const std::filesystem::path		CLIPBOARD_PATH		= EDITOR_SAVED_DIRECTORY / "_clipboard.ka7";		// kept between sessions
+	inline const std::filesystem::path		DUPLICATE_PATH		= EDITOR_SAVED_DIRECTORY / "_duplicate.ka7";		// Duplicate leaves the clipboard alone
 	void CopySelection(EditorContext& _context);
 	void PasteActors(EditorContext& _context);
 	void DuplicateSelection(EditorContext& _context);

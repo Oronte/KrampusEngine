@@ -38,7 +38,7 @@ namespace Krampus
 		{
 			const std::uint8_t* _data = nullptr;
 			std::size_t _size = 0;
-			const bool _loaded = AssetPack::Find(path, _data, _size) ? texture.loadFromMemory(_data, _size) : texture.loadFromFile(path);
+			const bool _loaded = AssetPack::Find(path, _data, _size) ? texture.loadFromMemory(_data, _size) : texture.loadFromFile(AssetPack::DiskPath(path));
 			if (!_loaded)
 			{
 				LOG_WARNING("Splash image not found: " + path);
