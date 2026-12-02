@@ -44,6 +44,7 @@ void Krampus::RegisterEngineClasses()
 
 	RegisterComponentClasses();
 	RegisterMovementClasses();
+	RegisterJointClasses();
 	RegisterEffectClasses();
 	RegisterWidgetClasses();
 	RegisterFunctionClasses();

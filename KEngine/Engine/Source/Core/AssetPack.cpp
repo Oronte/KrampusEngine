@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <unordered_map>
 
@@ -70,6 +71,22 @@ std::string AssetPack::Normalize(const std::filesystem::path& _path)
 std::filesystem::path AssetPack::DiskPath(const std::filesystem::path& _path)
 {
 	const std::string _text = _path.generic_string();
+
+	// "<root>/Content/<Folder>/_plugin_<Name>/<File>" -> "<root>/Plugins/<Name>/Content/<Folder>/<File>"
+	const std::size_t _plugin = _text.find(std::string("/") + PLUGIN_PREFIX);
+	if (_plugin != std::string::npos)
+	{
+		const std::size_t _content = _text.rfind("Content/", _plugin);
+		if (_content == std::string::npos || (_content > 0 && _text[_content - 1] != '/')) return _path;
+		const std::size_t _folderStart = _content + std::strlen("Content/");
+		if (_folderStart >= _plugin || _text.find('/', _folderStart) != _plugin) return _path;	// exactly one folder in between
+		const std::size_t _nameStart = _plugin + 1 + std::strlen(PLUGIN_PREFIX);
+		const std::size_t _nameEnd = _text.find('/', _nameStart);
+		if (_nameEnd == std::string::npos || _nameEnd == _nameStart) return _path;
+		return _text.substr(0, _content) + PLUGINS_FOLDER + "/" + _text.substr(_nameStart, _nameEnd - _nameStart) + "/Content/"
+			+ _text.substr(_folderStart, _plugin - _folderStart) + "/" + _text.substr(_nameEnd + 1);
+	}
+
 	const std::size_t _internal = _text.find("/_internal/");
 	if (_internal == std::string::npos) return _path;
 
@@ -195,7 +212,8 @@ std::unique_ptr<std::istream> AssetPack::OpenStream(const std::filesystem::path&
 	return _file;
 }
 
-bool AssetPack::BuildPak(const std::filesystem::path& _projectRoot, const std::filesystem::path& _outPak, std::string& _report)
+bool AssetPack::BuildPak(const std::filesystem::path& _projectRoot, const std::filesystem::path& _outPak, std::string& _report,
+	const std::vector<std::string>& _plugins)
 {
 	namespace fs = std::filesystem;
 
@@ -228,6 +246,24 @@ bool AssetPack::BuildPak(const std::filesystem::path& _projectRoot, const std::f
 		fs::path _name = fs::path("Content") / *_part / "_internal";
 		for (++_part; _part != _relative.end(); ++_part) _name /= *_part;
 		_files.push_back({ Normalize(_name), _entry.path(), static_cast<std::uint64_t>(_entry.file_size(_error)) });
+	}
+
+	// The assets of the plugins compiled in the game (Plugins/<Name>/Content/<Folder>/<File>), named Content/<Folder>/_plugin_<Name>/<File>.
+	for (const std::string& _plugin : _plugins)
+	{
+		const fs::path _pluginContent = _projectRoot / PLUGINS_FOLDER / _plugin / "Content";
+		if (!fs::is_directory(_pluginContent, _error)) continue;
+		for (const fs::directory_entry& _entry : fs::recursive_directory_iterator(_pluginContent, _error))
+		{
+			if (!_entry.is_regular_file()) continue;
+			const fs::path _relative = fs::relative(_entry.path(), _pluginContent, _error);
+			if (IsExcluded(_relative)) continue;
+			auto _part = _relative.begin();
+			if (std::next(_part) == _relative.end()) continue;	// a file right in Content/: no folder (Textures, Audio...) to name it
+			fs::path _name = fs::path("Content") / *_part / (std::string(PLUGIN_PREFIX) + _plugin);
+			for (++_part; _part != _relative.end(); ++_part) _name /= *_part;
+			_files.push_back({ Normalize(_name), _entry.path(), static_cast<std::uint64_t>(_entry.file_size(_error)) });
+		}
 	}
 
 	// And the settings files at the top of Settings/ (EngineSettings.cfg, GameplayTags.cfg): never Settings/Editor.

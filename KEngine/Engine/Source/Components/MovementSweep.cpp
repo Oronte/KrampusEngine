@@ -9,9 +9,10 @@ namespace Krampus::MovementInternal
 	{
 		bool IsOneWay(b2ShapeId _shape, const SweepQuery& _query)
 		{
-			if (_query.oneWayTag.IsNone()) return false;
 			const PhysicsComponent* _component = static_cast<PhysicsComponent*>(b2Body_GetUserData(b2Shape_GetBody(_shape)));
-			return _component && GameplayTagComponent::ActorHasTag(_component->GetOwner(), _query.oneWayTag);
+			if (!_component) return false;
+			if (_component->IsOneWay()) return true;
+			return !_query.oneWayTag.IsNone() && GameplayTagComponent::ActorHasTag(_component->GetOwner(), _query.oneWayTag);
 		}
 
 		// Whether the sweep can hit this shape (not a trigger, not its own body, not the ignored actor, not its negative group).
@@ -28,6 +29,7 @@ namespace Krampus::MovementInternal
 		{
 			SweepQuery& _query = *static_cast<SweepQuery*>(_context);
 			if (!CanHit(_shape, _query)) return -1.f;
+			if (_normal.x * _query.up.x + _normal.y * _query.up.y < _query.minUpNormal) return -1.f;	// a wall under a wheel
 			// Moving away from (or along) the surface: an overlap at the start, not a hit (it lets a projectile leave a wall it touches).
 			if (_normal.x * _query.translation.x + _normal.y * _query.translation.y >= 0.f) return -1.f;
 			// A one-way platform: only its top, from above, going down.
@@ -105,6 +107,7 @@ namespace Krampus::MovementInternal
 		{
 			auto& _found = *static_cast<std::pair<const SweepQuery*, std::vector<b2ShapeId>>*>(_context);
 			// Never pushed out of a one-way platform: it is crossed from below.
+			if (_found.first->ignoreDynamicOverlap && b2Body_GetType(b2Shape_GetBody(_shape)) == b2_dynamicBody) return true;
 			if (CanHit(_shape, *_found.first) && !IsOneWay(_shape, *_found.first)) _found.second.push_back(_shape);
 			return true;
 		}

@@ -1,5 +1,6 @@
 #include "EditorContext.h"
 #include "EditorWidgets.h"
+#include "EditorPlugin.h"
 #include "GameplayTagWidgets.h"
 #include "Shortcuts.h"
 #include "Reflection/Reflection.h"
@@ -71,7 +72,13 @@ namespace
 		_add("Tools", "Animation Editor", []() { OpenAnimationEditor(); });
 		_add("Tools", "Animation Graph", []() { OpenAnimationGraph(); });
 		_add("Tools", "Shape Editor", []() { OpenShapeEditor(); });
+		_add("Tools", "Curve Editor", []() { OpenCurveEditor(); });
 		_add("Tools", "Shader Editor", []() { OpenShaderEditor(); });
+		_add("Tools", "Plugins", []() { OpenPluginsWindow(); });
+		ForEachEditorPluginCommand(_context, [&](const std::string& _plugin, PluginCommand& _command)
+		{
+			_all.push_back({ _plugin, _command.name, std::move(_command.run) });
+		});
 
 		if (Level* _level = _context.GetLevel())
 		{

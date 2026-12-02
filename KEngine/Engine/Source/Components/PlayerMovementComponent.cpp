@@ -43,14 +43,30 @@ void PlayerMovementComponent::StartMoving()
 
 void PlayerMovementComponent::PrepareBody()
 {
-	// The component moves the actor: a dynamic body would also be moved by box2d (gravity, contacts) and fight it.
-	if (PhysicsComponent* _body = GetOwner()->GetComponent<PhysicsComponent>(); _body && _body->GetBodyType() == 2)
+	// The component moves the actor; its body follows it by velocity (UpdateBody). With physics interaction the body is dynamic,
+	// of the player's mass (box2d exchanges the hits with the real masses), else kinematic (nothing moves the player).
+	PhysicsComponent* _body = GetOwner()->GetComponent<PhysicsComponent>();
+	if (!_body) return;
+	if (enablePhysicsInteraction) PrepareInteractionBody(_body);
+	else if (_body->GetBodyType() == 2)
 	{
 		_body->SetKinematic();
 		_body->SetLinearVelocity(FVector2());
 		_body->SetFixedRotation(true);
 		LOG(VerbosityType::Verbose, "PlayerMovementComponent: the body of \"" + GetOwner()->GetName() + "\" is made kinematic (the movement moves it)");
 	}
+	// What the other bodies touch is what the movement sweeps (else a sprite-sized box pushed crates the capsule never reached).
+	UpdateBody(0.f);
+}
+
+void PlayerMovementComponent::Deconstruct()
+{
+	if (PhysicsComponent* _body = GetOwner()->GetComponent<PhysicsComponent>())
+	{
+		_body->StopDriving();
+		_body->ClearShapeOverride();
+	}
+	Component::Deconstruct();
 }
 
 bool PlayerMovementComponent::IsRemote()
@@ -128,8 +144,16 @@ void PlayerMovementComponent::Tick(const Float& _deltaTime)
 	{
 		pendingInput = FVector2();
 		jumpPressed = dashPressed = false;
+		UpdateBody(_deltaTime);	// the body still follows the actor (moved by the network, a script...)
 		return;
 	}
+
+	// Knocked by what hit the body during the last physics steps (box2d, with the real masses); pushed out of what moved into
+	// it (a platform), even standing still.
+	if (enablePhysicsInteraction)
+		if (PhysicsComponent* _body = GetOwner()->GetComponent<PhysicsComponent>())
+			if (const FVector2 _knock = _body->GetDriveKnock(); _knock.LengthSquared() > 25.f) Launch(_knock);
+	Depenetrate();
 
 	if (useDefaultInput) ReadDefaultInput();
 	FVector2 _input = pendingInput;
@@ -156,11 +180,14 @@ void PlayerMovementComponent::Tick(const Float& _deltaTime)
 
 	const int _steps = std::clamp(static_cast<int>(std::ceil(_deltaTime / std::max(maxSimulationTimeStep, 1e-3f))), 1, 8);
 	const Float _step = _deltaTime / static_cast<Float>(_steps);
+	stepTime = static_cast<float>(_step);
 	for (int _i = 0; _i < _steps && !GetOwner()->IsPendingDestroy(); ++_i)
 	{
+		pushBudget = std::max(maxPushForce, 0.f) * stepTime;
 		if (_platformer) SimulatePlatformer(_step, _input);
 		else SimulateTopDown(_step, _input);
 	}
+	if (_platformer) PressOnFloor(_deltaTime);
 
 	// Turning toward the movement (top-down).
 	if (!_platformer && rotateToMovement && velocity.LengthSquared() > 1.f)
@@ -172,6 +199,7 @@ void PlayerMovementComponent::Tick(const Float& _deltaTime)
 		GetOwner()->SetRotation(Angle::FromDegrees(_current + _turn));
 	}
 	if (driveAnimation) FeedAnimation(jumpedThisFrame, landedThisFrame);
+	UpdateBody(_deltaTime);
 }
 
 void PlayerMovementComponent::UpdateTimers(const Float& _dt)
@@ -221,10 +249,10 @@ void PlayerMovementComponent::HandleJump()
 	const FVector2 _up = GetUp();
 
 	// Down + jump on a one-way platform: falls through it.
-	if (mode == PlayerMovementMode::Walking && lastInput.y > 0.5f && !oneWayPlatformTag.IsNone() && b2Body_IsValid(floorBody))
+	if (mode == PlayerMovementMode::Walking && lastInput.y > 0.5f && b2Body_IsValid(floorBody))
 	{
 		const PhysicsComponent* _floor = static_cast<PhysicsComponent*>(b2Body_GetUserData(floorBody));
-		if (_floor && GameplayTagComponent::ActorHasTag(_floor->GetOwner(), oneWayPlatformTag))
+		if (_floor && (_floor->IsOneWay() || (!oneWayPlatformTag.IsNone() && GameplayTagComponent::ActorHasTag(_floor->GetOwner(), oneWayPlatformTag))))
 		{
 			dropTimer = dropThroughTime;
 			jumpBufferTimer = 0.f;

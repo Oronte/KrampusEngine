@@ -30,24 +30,82 @@ namespace Krampus::EngineClassHelpers
 			[](PhysicsComponent& _c) { return _c.IsMatchingSprite(); },
 			[](PhysicsComponent& _c, const bool& _v) { if (_v != _c.IsMatchingSprite()) _c.SetMatchSprite(_v); });
 		const auto _customShape = [](PhysicsComponent& _c) { return !_c.IsMatchingSprite() || !_c.GetOwner()->GetComponent<SpriteComponent>(); };
-		_info.AddAccessor<PhysicsComponent, int>("shape",	// 0 box, 1 circle, 2 polygon
-			[](PhysicsComponent& _c) { return ShapeToInt(_c.GetShapeType()); },
-			[](PhysicsComponent& _c, const int& _v) { if (!_c.IsMatchingSprite()) _c.SetShapeType(IntToShape(_v)); }, 0.f, 2.f);
-		_info.SetLastPropertyType(PropertyType::Enum, ShapeNames());
+		using BodyShape = PhysicsComponent::BodyShape;
+		const auto _is = [_customShape](BodyShape _a, BodyShape _b = BodyShape::Chain, bool _two = false)
+		{
+			return [=](PhysicsComponent& _c) { return _customShape(_c) && (_c.GetBodyShape() == _a || (_two && _c.GetBodyShape() == _b)); };
+		};
+		_info.AddAccessor<PhysicsComponent, int>("shape",	// PhysicsComponent::BodyShape (0 box, 1 circle, 2 polygon: as the sprite's)
+			[](PhysicsComponent& _c) { return static_cast<int>(_c.GetBodyShape()); },
+			[](PhysicsComponent& _c, const int& _v) { if (!_c.IsMatchingSprite()) _c.SetBodyShape(static_cast<BodyShape>(std::clamp(_v, 0, 5))); }, 0.f, 5.f);
+		_info.SetLastPropertyType(PropertyType::Enum, { "Rectangle", "Circle", "Polygon", "Capsule", "Segment", "Chain" });
 		_info.SetLastPropertyVisible<PhysicsComponent>(_customShape);
-		_info.AddAccessor<PhysicsComponent, std::string>("polygon",
+		_info.AddAccessor<PhysicsComponent, std::string>("polygon",	// the polygon, or the outline of a chain
 			[](PhysicsComponent& _c) { return _c.GetPolygonName(); },
-			[](PhysicsComponent& _c, const std::string& _v) { if (!_c.IsMatchingSprite() && _c.GetShapeType() == ShapeType::Polygon && _v != _c.GetPolygonName()) _c.SetShapePolygon(_v); });
+			[](PhysicsComponent& _c, const std::string& _v)
+			{
+				if (_c.IsMatchingSprite() || _v == _c.GetPolygonName()) return;
+				if (_c.GetBodyShape() == BodyShape::Polygon) _c.SetShapePolygon(_v);
+				else if (_c.GetBodyShape() == BodyShape::Chain) _c.SetShapeChain(_v);
+			});
 		_info.SetLastPropertyType(PropertyType::Shape);
-		_info.SetLastPropertyVisible<PhysicsComponent>([_customShape](PhysicsComponent& _c) { return _customShape(_c) && _c.GetShapeType() == ShapeType::Polygon; });
-		_info.AddAccessor<PhysicsComponent, FVector2>("size",	// without the scale of the actor
+		_info.SetLastPropertyVisible<PhysicsComponent>(_is(BodyShape::Polygon, BodyShape::Chain, true));
+		_info.AddAccessor<PhysicsComponent, FVector2>("size",	// without the scale of the actor (box and capsule)
 			[](PhysicsComponent& _c) { return _c.GetBoxSize(); },
-			[](PhysicsComponent& _c, const FVector2& _v) { if (!_c.IsMatchingSprite() && _c.GetShapeType() == ShapeType::Rectangle && _v != _c.GetBoxSize()) _c.SetShapeBox(FVector2(std::max(1.f, _v.x), std::max(1.f, _v.y))); });
-		_info.SetLastPropertyVisible<PhysicsComponent>([_customShape](PhysicsComponent& _c) { return _customShape(_c) && _c.GetShapeType() == ShapeType::Rectangle; });
+			[](PhysicsComponent& _c, const FVector2& _v)
+			{
+				if (_c.IsMatchingSprite() || _v == _c.GetBoxSize()) return;
+				const FVector2 _size(std::max(1.f, _v.x), std::max(1.f, _v.y));
+				if (_c.GetBodyShape() == BodyShape::Box) _c.SetShapeBox(_size);
+				else if (_c.GetBodyShape() == BodyShape::Capsule) _c.SetShapeCapsule(_size);
+			});
+		_info.SetLastPropertyVisible<PhysicsComponent>(_is(BodyShape::Box, BodyShape::Capsule, true));
 		_info.AddAccessor<PhysicsComponent, float>("radius",	// without the scale of the actor
 			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetCircleRadius()); },
-			[](PhysicsComponent& _c, const float& _v) { if (!_c.IsMatchingSprite() && _c.GetShapeType() == ShapeType::Circle && _v != static_cast<float>(_c.GetCircleRadius())) _c.SetShapeCircle(std::max(1.f, _v)); });
-		_info.SetLastPropertyVisible<PhysicsComponent>([_customShape](PhysicsComponent& _c) { return _customShape(_c) && _c.GetShapeType() == ShapeType::Circle; });
+			[](PhysicsComponent& _c, const float& _v) { if (!_c.IsMatchingSprite() && _c.GetBodyShape() == BodyShape::Circle && _v != static_cast<float>(_c.GetCircleRadius())) _c.SetShapeCircle(std::max(1.f, _v)); });
+		_info.SetLastPropertyVisible<PhysicsComponent>(_is(BodyShape::Circle));
+		_info.AddAccessor<PhysicsComponent, float>("length",
+			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetSegmentLength()); },
+			[](PhysicsComponent& _c, const float& _v) { if (!_c.IsMatchingSprite() && _c.GetBodyShape() == BodyShape::Segment && _v != static_cast<float>(_c.GetSegmentLength())) _c.SetShapeSegment(std::max(1.f, _v)); });
+		_info.SetLastPropertyVisible<PhysicsComponent>(_is(BodyShape::Segment));
+		_info.AddAccessor<PhysicsComponent, float>("cornerRadius",
+			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetCornerRadius()); },
+			[](PhysicsComponent& _c, const float& _v) { _c.SetCornerRadius(_v); });
+		_info.SetLastPropertyVisible<PhysicsComponent>([](PhysicsComponent& _c) { return _c.GetBodyShape() == BodyShape::Box; });
+		_info.AddAccessor<PhysicsComponent, bool>("chainLoop",
+			[](PhysicsComponent& _c) { return _c.IsChainLoop(); },
+			[](PhysicsComponent& _c, const bool& _v) { _c.SetChainLoop(_v); });
+		_info.SetLastPropertyVisible<PhysicsComponent>(_is(BodyShape::Chain));
+		_info.AddAccessor<PhysicsComponent, bool>("chainFlip",
+			[](PhysicsComponent& _c) { return _c.IsChainFlipped(); },
+			[](PhysicsComponent& _c, const bool& _v) { _c.SetChainFlip(_v); });
+		_info.SetLastPropertyVisible<PhysicsComponent>(_is(BodyShape::Chain));
+		_info.AddAccessor<PhysicsComponent, FVector2>("shapeOffset",
+			[](PhysicsComponent& _c) { return _c.GetShapeOffset(); },
+			[](PhysicsComponent& _c, const FVector2& _v) { _c.SetShapeOffset(_v); });
+		_info.AddAccessor<PhysicsComponent, float>("shapeAngle",
+			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetShapeAngle()); },
+			[](PhysicsComponent& _c, const float& _v) { _c.SetShapeAngle(_v); });
+
+		// Surface: the density before the mass below (it computes the mass again).
+		_info.AddAccessor<PhysicsComponent, float>("density",
+			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetDensity()); },
+			[](PhysicsComponent& _c, const float& _v) { _c.SetDensity(_v); });
+		_info.AddAccessor<PhysicsComponent, float>("friction",
+			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetFriction()); },
+			[](PhysicsComponent& _c, const float& _v) { _c.SetFriction(_v); });
+		_info.AddAccessor<PhysicsComponent, float>("restitution",
+			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetRestitution()); },
+			[](PhysicsComponent& _c, const float& _v) { _c.SetRestitution(_v); });
+		_info.AddAccessor<PhysicsComponent, float>("rollingResistance",
+			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetRollingResistance()); },
+			[](PhysicsComponent& _c, const float& _v) { _c.SetRollingResistance(_v); });
+		_info.AddAccessor<PhysicsComponent, float>("tangentSpeed",
+			[](PhysicsComponent& _c) { return static_cast<float>(_c.GetTangentSpeed()); },
+			[](PhysicsComponent& _c, const float& _v) { _c.SetTangentSpeed(_v); });
+		_info.AddAccessor<PhysicsComponent, bool>("oneWay",
+			[](PhysicsComponent& _c) { return _c.IsOneWay(); },
+			[](PhysicsComponent& _c, const bool& _v) { _c.SetOneWay(_v); });
 		_info.AddAccessor<PhysicsComponent, int>("bodyType",	// 0 static, 1 kinematic, 2 dynamic
 			[](PhysicsComponent& _c) { return _c.GetBodyType(); },
 			[](PhysicsComponent& _c, const int& _v) { _c.SetBodyType(std::clamp(_v, 0, 2)); }, 0.f, 2.f);
@@ -124,6 +182,9 @@ namespace Krampus::EngineClassHelpers
 		_info.AddAccessor<PhysicsComponent, int>("filterGroup",	// bodies of the same negative group never collide, of the same positive group always do
 			[](PhysicsComponent& _c) { CollisionChannel _cat, _mask; int32_t _group; _c.GetFilter(_cat, _mask, _group); return static_cast<int>(_group); },
 			[](PhysicsComponent& _c, const int& _v) { CollisionChannel _cat, _mask; int32_t _group; _c.GetFilter(_cat, _mask, _group); _c.SetFilter(_cat, _mask, static_cast<int32_t>(_v)); });
+		_info.AddReference<PhysicsComponent, Actor>("ignoredActor",
+			[](PhysicsComponent& _c) { return _c.GetIgnoredActor(); },
+			[](PhysicsComponent& _c, Actor* _actor) { _c.SetIgnoredActor(_actor); });
 		AddDebugProperty<PhysicsComponent>(_info);	// cyan outline of the box2d shape
 	}
 

@@ -22,6 +22,8 @@ namespace Krampus::MovementInternal
 		GameplayTag		oneWayTag;
 		FVector2		up			= FVector2(0.f, -1.f);
 		bool			ignoreOneWay	= false;	// dropping through them
+		float			minUpNormal		= -2.f;		// surfaces facing up less than this (normal . up) are not hit (a wheel: not a wall)
+		bool			ignoreDynamicOverlap = false;	// FindPenetration skips dynamic bodies (box2d pushes them out; a light crate never pushes a character)
 		b2Vec2			translation	= { 0.f, 0.f };
 		bool			found		= false;
 		float			fraction	= 1.f;

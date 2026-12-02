@@ -4,6 +4,8 @@
 #include "Shortcuts.h"
 #include "Scene/Scene.h"
 #include "Graphics/Shapes/ShapeAssets.h"
+#include "Curves/CurveAssets.h"
+#include "CurveEditorInternal.h"
 #include "ScriptCreator.h"
 #include "FileDrop.h"
 #include <imgui.h>
@@ -66,6 +68,16 @@ namespace Krampus::ContentInternal
 		return _relative.generic_string();
 	}
 
+	// "Enemies/JumpHeight" for Content/Curves/Enemies/JumpHeight.kcurve: the name the Curve Editor and the CurveFloat properties use.
+	std::string CurveNameOf(const std::filesystem::path& _file)
+	{
+		std::error_code _error;
+		std::filesystem::path _relative = std::filesystem::relative(_file, CONTENT_DIRECTORY / "Curves", _error);
+		if (_error || _relative.empty() || _relative.begin()->string() == "..") _relative = _file.filename();
+		_relative.replace_extension();
+		return _relative.generic_string();
+	}
+
 	Kind KindOf(const std::filesystem::directory_entry& _entry)
 	{
 		if (_entry.is_directory()) return Kind::Folder;
@@ -78,6 +90,7 @@ namespace Krampus::ContentInternal
 		if (_extension == ".wav" || _extension == ".mp3" || _extension == ".ogg" || _extension == ".flac") return Kind::Audio;
 		if (_extension == ".ttf" || _extension == ".otf")												return Kind::Font;
 		if (_extension == ShapeAssets::EXTENSION)															return Kind::Shape;
+		if (_extension == CurveAssets::EXTENSION)															return Kind::Curve;
 		if (_extension == ".frag" || _extension == ".vert")													return Kind::Shader;
 		return Kind::Other;
 	}
@@ -93,6 +106,7 @@ namespace Krampus::ContentInternal
 		case Kind::Audio:	return "Audio";
 		case Kind::Font:	return "Font";
 		case Kind::Shape:	return "Shape";
+		case Kind::Curve:	return "Curve";
 		case Kind::Shader:	return "Shader";
 		default:			return "File";
 		}
@@ -188,6 +202,7 @@ namespace Krampus::ContentInternal
 		case Kind::Audio:	DrawAudioIcon(_draw, _min, _max); break;
 		case Kind::Font:	DrawBadge(_draw, _min, _max, IM_COL32(235, 140, 70, 255), IM_COL32(150, 70, 30, 255), "Aa"); break;
 		case Kind::Shape:	DrawBadge(_draw, _min, _max, IM_COL32(90, 150, 255, 255), IM_COL32(40, 80, 170, 255), "SHP"); break;
+		case Kind::Curve:	CurveEditor::DrawPreview(_draw, _min, _max, CurveNameOf(_entry.path())); break;
 		case Kind::Shader:	DrawBadge(_draw, _min, _max, IM_COL32(190, 110, 240, 255), IM_COL32(100, 50, 150, 255), "GLSL"); break;
 		default:			DrawFileIcon(_draw, _min, _max, LowerExtension(_entry.path())); break;
 		}

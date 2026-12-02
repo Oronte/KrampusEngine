@@ -1,0 +1,7 @@
+# Krampus Engine plugin (read by KEngine/CMake/Plugins.cmake and Tools > Plugins).
+name = JuicyUI
+friendlyName = Juicy UI
+version = 1.0
+author = Oronte
+description = Widget components that add juice and game feel to the HUD: hover, click, appear, idle, colors, typewriter, counter, bursts, shadows.
+enabledByDefault = true

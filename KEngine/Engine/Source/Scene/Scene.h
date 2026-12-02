@@ -52,6 +52,7 @@ namespace Krampus
 	class SceneLevel : public Level
 	{
 		std::filesystem::path	scenePath;
+		std::filesystem::path	templatePath;	// loaded instead when scenePath is empty: a new scene that starts as a copy of it
 
 	public:
 		SceneLevel(Engine* _engine)
@@ -61,6 +62,12 @@ namespace Krampus
 		void SetScenePath(const std::filesystem::path& _path)
 		{
 			scenePath = _path;
+		}
+
+		/// <param name="_path">Scene copied into a new scene (empty scenePath): the level is not that file, saving asks for a name.</param>
+		void SetTemplatePath(const std::filesystem::path& _path)
+		{
+			templatePath = _path;
 		}
 
 		/// <returns>The scene file this level was made from (empty for a new scene).</returns>

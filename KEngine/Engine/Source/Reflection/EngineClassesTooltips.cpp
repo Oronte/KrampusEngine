@@ -61,10 +61,23 @@ namespace
 
 		// ================= PhysicsComponent =================
 		{ "PhysicsComponent", "matchSprite",		"The body always takes the shape of the actor's sprite (scale included). Off: a custom shape below." },
-		{ "PhysicsComponent", "shape",				"Shape of the body: box, circle, or a polygon of Content/Shapes (concave ones are cut in pieces)." },
-		{ "PhysicsComponent", "polygon",			"The polygon of the body (Content/Shapes)." },
-		{ "PhysicsComponent", "size",				"Size of the box in pixels, before the scale of the actor." },
+		{ "PhysicsComponent", "shape",				"Shape of the body: box, circle, polygon of Content/Shapes (concave ones are cut in pieces), capsule, segment (a line), or chain (the outline of a shape, for terrain)." },
+		{ "PhysicsComponent", "polygon",			"The shape of Content/Shapes: the polygon of the body, or the outline of the chain." },
+		{ "PhysicsComponent", "size",				"Size of the box, or of the box the capsule fills (its round ends on the short sides), in pixels before the scale of the actor." },
 		{ "PhysicsComponent", "radius",				"Radius of the circle in pixels, before the scale of the actor." },
+		{ "PhysicsComponent", "length",				"Length of the segment in pixels, along the x axis of the actor. A segment has no mass: for static bodies." },
+		{ "PhysicsComponent", "cornerRadius",		"Rounds the corners of the box (pixels). The box keeps its size; round corners slide over bumps." },
+		{ "PhysicsComponent", "chainLoop",			"On: the outline is closed and collides on its outside. Off: an open line (the last side is left out)." },
+		{ "PhysicsComponent", "chainFlip",			"Turns around the side the chain collides on (the ticks of the debug outline show it)." },
+		{ "PhysicsComponent", "shapeOffset",		"Moves the shape away from the actor's position (pixels, before the scale of the actor)." },
+		{ "PhysicsComponent", "shapeAngle",			"Turns the shape on the body (degrees)." },
+		{ "PhysicsComponent", "density",			"Kilograms per square meter (1 m = 100 px): the mass is computed again from it and the shape." },
+		{ "PhysicsComponent", "friction",			"0: ice, about 0.6: most things, 1 and more: rubber. Two bodies touching use the mean of theirs." },
+		{ "PhysicsComponent", "restitution",		"Bounciness: 0 does not bounce, 1 bounces back as high. Two bodies touching use the larger one." },
+		{ "PhysicsComponent", "rollingResistance",	"Slows a rolling circle or capsule down (0: rolls for ever, about 0.1: grass)." },
+		{ "PhysicsComponent", "tangentSpeed",		"Speed of the surface along itself (pixels per second, positive: the top goes right): what stands on it is carried, like a conveyor belt." },
+		{ "PhysicsComponent", "oneWay",				"One-way platform: bodies collide only with its top (turned with the actor), coming from above. Down + jump drops a PlayerMovementComponent through it." },
+		{ "PhysicsComponent", "ignoredActor",		"This body never collides with the body of that actor (both still collide with the rest)." },
 		{ "PhysicsComponent", "bodyType",			"Static: never moves (walls). Kinematic: moved by code, pushes others, not pushed. Dynamic: gravity, forces and collisions." },
 		{ "PhysicsComponent", "linearDamping",		"Slows the movement down over time, like air resistance (0: none)." },
 		{ "PhysicsComponent", "angularDamping",		"Slows the rotation down over time (0: none)." },
@@ -106,7 +119,8 @@ namespace
 		{ "SpatialSoundComponent", "volume",		"Volume, 0 to 100." },
 		{ "SpatialSoundComponent", "loop",			"Plays again from the start when it ends." },
 		{ "SpatialSoundComponent", "pitch",			"Speed and height of the sound (1 normal, 2 one octave higher)." },
-		{ "SpatialSoundComponent", "attenuation",	"How fast the volume drops with the distance to the listener (0: same volume everywhere)." },
+		{ "SpatialSoundComponent", "attenuation",	"How fast the volume drops with the distance to the listener (0: same volume everywhere). Hidden when attenuationCurve is set." },
+		{ "SpatialSoundComponent", "attenuationCurve", "Optional Float curve that replaces attenuation while playing: time = distance to the listener in pixels, value = part of the volume heard (1 all, 0 silent)." },
 		{ "SpatialSoundComponent", "isTopDown",		"Placed for a top-down game (off: side view)." },
 		{ "SpatialSoundComponent", "playOnBeginPlay", "Starts playing when the game starts." },
 
@@ -164,6 +178,9 @@ namespace
 		{ "ParticleComponent", "spinMax",			"Fastest spin, degrees per second." },
 		{ "ParticleComponent", "colorStart",		"Color at birth." },
 		{ "ParticleComponent", "colorEnd",			"Color when it dies (alpha 0: fades out)." },
+		{ "ParticleComponent", "sizeOverLife",		"Optional Float curve: how the size goes from sizeStart (value 0) to sizeEnd (value 1) along the life (curve time 0 = birth, 1 = death). None: a straight line." },
+		{ "ParticleComponent", "colorOverLife",		"Optional LinearColor curve: the color along the life (curve time 0 = birth, 1 = death). Replaces colorStart and colorEnd." },
+		{ "ParticleComponent", "rateOverCycle",		"Optional Float curve: rate is multiplied by it along one cycle (curve time 0 = start, 1 = end of the cycle). None: a steady rate." },
 		{ "ParticleComponent", "gravity",			"Acceleration during the life, pixels per second per second (negative y: rises)." },
 		{ "ParticleComponent", "drag",				"Speed lost per second (0: none, 3: stops quickly)." },
 		{ "ParticleComponent", "stretch",			"Stretched along the speed (rain, sparks): extra length = speed x stretch." },
@@ -349,6 +366,8 @@ namespace Krampus::EngineClassHelpers
 		std::vector<Tooltip> _all(std::begin(TOOLTIPS), std::end(TOOLTIPS));
 		const std::span<const Tooltip> _movement = MovementTooltips();
 		_all.insert(_all.end(), _movement.begin(), _movement.end());
+		const std::span<const Tooltip> _joints = JointTooltips();
+		_all.insert(_all.end(), _joints.begin(), _joints.end());
 		for (const Tooltip& _tooltip : _all)
 		{
 			if (std::string(_tooltip.classes) == "*") continue;

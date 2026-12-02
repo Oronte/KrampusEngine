@@ -1,0 +1,8 @@
+# KrampusEngine curve (Float), made in the Curve Editor (Tools > Curve Editor).
+# key = time, value, interpolation (Constant Linear Cubic), tangents (Auto User Break), arrive slope, leave slope
+type = Float
+pre = Constant
+post = Constant
+key = 0, 0, Cubic, Auto, 0, 0
+key = 0.2162, 0.5, Cubic, User, -0.56660545, -0.56660545
+key = 1, 1, Cubic, Auto, 0, 0

@@ -12,6 +12,8 @@
 #include "Components/NetworkSyncComponent.h"
 #include "Network/NetworkManager.h"
 #include "Components/PhysicsComponent.h"
+#include "Components/JointComponents.h"
+#include "Components/GrabComponent.h"
 #include "Components/ProjectileMovementComponent.h"
 #include "Components/PlayerMovementComponent.h"
 #include "Components/VehicleMovementComponent.h"
@@ -333,6 +335,7 @@ namespace Krampus::EngineClassHelpers
 
 	void RegisterComponentClasses();
 	void RegisterMovementClasses();
+	void RegisterJointClasses();	// EngineClassesJoints.cpp
 	void RegisterTooltips();	// last: the help of every property (EngineClassesTooltips.cpp)
 
 	/// <summary>One tooltip: { "Class|Class2", "property", "text" } ("*" = generic). See EngineClassesTooltips.cpp.</summary>
@@ -343,6 +346,7 @@ namespace Krampus::EngineClassHelpers
 		const char*	text;
 	};
 	std::span<const TooltipEntry> MovementTooltips();	// EngineClassesTooltipsMovement.cpp
+	std::span<const TooltipEntry> JointTooltips();		// EngineClassesJoints.cpp
 	void RegisterEffectClasses();
 	void RegisterWidgetClasses();
 	void RegisterFunctionClasses();

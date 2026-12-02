@@ -23,6 +23,7 @@ namespace Krampus::EngineClassHelpers
 		AddParticleProperty(_info, "looping", &ParticleSettings::looping);
 		AddParticleProperty(_info, "duration", &ParticleSettings::duration, 0.01f, 60.f);		// seconds of one cycle
 		AddParticleProperty(_info, "rate", &ParticleSettings::rate, 0.f, 5000.f);				// particles per second
+		AddParticleProperty(_info, "rateOverCycle", &ParticleSettings::rateOverCycle);
 		AddParticleProperty(_info, "burst", &ParticleSettings::burst, 0.f, 10000.f);			// at the start of each cycle
 		AddParticleProperty(_info, "maxParticles", &ParticleSettings::maxParticles, 1.f, 50000.f);
 		AddParticleProperty(_info, "worldSpace", &ParticleSettings::worldSpace);
@@ -58,6 +59,8 @@ namespace Krampus::EngineClassHelpers
 		AddParticleProperty(_info, "spinMax", &ParticleSettings::spinMax);
 		AddParticleProperty(_info, "colorStart", &ParticleSettings::colorStart);
 		AddParticleProperty(_info, "colorEnd", &ParticleSettings::colorEnd);					// alpha 0: fades out
+		AddParticleProperty(_info, "sizeOverLife", &ParticleSettings::sizeOverLife);
+		AddParticleProperty(_info, "colorOverLife", &ParticleSettings::colorOverLife);
 
 		// During their life
 		AddParticleProperty(_info, "gravity", &ParticleSettings::gravity);
@@ -136,8 +139,8 @@ namespace Krampus::EngineClassHelpers
 			});
 		_info.SetLastPropertyType(PropertyType::Sound);
 		_info.AddAccessor<SpatialSoundComponent, float>("volume",
-			[](SpatialSoundComponent& _c) { return _c.GetSound().GetVolume(); },
-			[](SpatialSoundComponent& _c, const float& _v) { _c.GetSound().SetVolume(_v); }, 0.f, 100.f);
+			[](SpatialSoundComponent& _c) { return _c.GetVolume(); },
+			[](SpatialSoundComponent& _c, const float& _v) { _c.SetVolume(_v); }, 0.f, 100.f);
 		_info.AddAccessor<SpatialSoundComponent, bool>("loop",
 			[](SpatialSoundComponent& _c) { return _c.GetSound().IsLooping(); },
 			[](SpatialSoundComponent& _c, const bool& _v) { _c.GetSound().SetLoop(_v); });
@@ -145,8 +148,10 @@ namespace Krampus::EngineClassHelpers
 			[](SpatialSoundComponent& _c) { return _c.GetSound().GetPitch(); },
 			[](SpatialSoundComponent& _c, const float& _v) { _c.GetSound().SetPitch(std::max(0.01f, _v)); });
 		_info.AddAccessor<SpatialSoundComponent, float>("attenuation",
-			[](SpatialSoundComponent& _c) { return _c.GetSound().GetAttenuation(); },
-			[](SpatialSoundComponent& _c, const float& _v) { _c.GetSound().SetAttenuation(_v); });
+			[](SpatialSoundComponent& _c) { return _c.GetAttenuation(); },
+			[](SpatialSoundComponent& _c, const float& _v) { _c.SetAttenuation(_v); });
+		_info.SetLastPropertyVisible<SpatialSoundComponent>([](SpatialSoundComponent& _c) { return _c.attenuationCurve.name.empty(); });
+		_info.AddProperty<SpatialSoundComponent, CurveFloat>("attenuationCurve", &SpatialSoundComponent::attenuationCurve);
 		_info.AddProperty<SpatialSoundComponent, Bool>("isTopDown", &SpatialSoundComponent::isTopDown);
 		_info.AddProperty<SpatialSoundComponent, Bool>("playOnBeginPlay", &SpatialSoundComponent::playOnBeginPlay);
 	}

@@ -337,13 +337,125 @@ namespace Krampus
 		/// <summary>Turns the shape into a box, a circle or a polygon of about the same size (a custom shape).</summary>
 		void SetShapeType(const ShapeType& _type);
 
-		ShapeType GetShapeType() const { return shapeType; }
-		FVector2 GetBoxSize() const { return debugSize; }
+		/// <summary>Every shape a body can have (the "shape" property: saved as this number, never reorder).</summary>
+		enum class BodyShape { Box, Circle, Polygon, Capsule, Segment, Chain };
+
+		/// <summary>A capsule filling a box of this size: its round ends are on the short sides (a custom shape).</summary>
+		void SetShapeCapsule(const FVector2& _size);
+
+		/// <summary>A line of this length along the x axis of the actor. No mass and no inside: for static bodies (a custom shape).</summary>
+		void SetShapeSegment(const Float& _length);
+
+		/// <summary>
+		/// The outline of a shape of Content/Shapes as a box2d chain: one-sided segments, smooth to slide on (terrain, walls of a level).
+		/// No mass and never a trigger: for static bodies. A loop collides on its outside, an open chain on the side of its ticks
+		/// (debug view); SetChainFlip turns that around. A custom shape.
+		/// </summary>
+		void SetShapeChain(const std::string& _shapeName);
+		void SetChainLoop(const bool& _loop);
+		bool IsChainLoop() const { return chainLoop; }
+		void SetChainFlip(const bool& _flip);
+		bool IsChainFlipped() const { return chainFlip; }
+
+		/// <summary>Turns the shape into another one of about the same size (a custom shape).</summary>
+		void SetBodyShape(const BodyShape& _shape);
+		BodyShape GetBodyShape() const { return bodyShape; }
+
+		/// <summary>Moves the shape away from the actor's position (pixels, before the scale of the actor). Any shape.</summary>
+		void SetShapeOffset(const FVector2& _offset);
+		FVector2 GetShapeOffset() const { return shapeOffset; }
+
+		/// <summary>Turns the shape on the body (degrees). Any shape.</summary>
+		void SetShapeAngle(const Float& _degrees);
+		Float GetShapeAngle() const { return shapeAngle; }
+
+		/// <summary>Rounds the corners of a box (pixels; the box keeps its size).</summary>
+		void SetCornerRadius(const Float& _radius);
+		Float GetCornerRadius() const { return cornerRadius; }
+
+		/// <summary>The nearest of box, circle and polygon (a capsule or a segment is a box, a chain a polygon).</summary>
+		ShapeType GetShapeType() const;
+		FVector2 GetBoxSize() const { return debugSize; }			// box and capsule
+		Float GetSegmentLength() const { return debugSize.x; }
 		Float GetCircleRadius() const { return debugRadius; }
-		const std::string& GetPolygonName() const { return polygonName; }
+		const std::string& GetPolygonName() const { return polygonName; }	// polygon and chain
+
+		// ---- Surface (every shape of the body)
+
+		/// <summary>Kilograms per square meter (1 m = 100 px). Computes the mass again from the shape.</summary>
+		void SetDensity(const Float& _density);
+		Float GetDensity() const { return density; }
+
+		/// <summary>0: ice, about 0.6: most things, 1 and more: rubber. Two touching bodies use the mean of theirs.</summary>
+		void SetFriction(const Float& _friction);
+		Float GetFriction() const { return material.friction; }
+
+		/// <summary>Bounciness: 0 does not bounce, 1 bounces back as high. Two touching bodies use the larger one.</summary>
+		void SetRestitution(const Float& _restitution);
+		Float GetRestitution() const { return material.restitution; }
+
+		/// <summary>Slows a rolling circle or capsule down (0: rolls for ever, about 0.1: grass).</summary>
+		void SetRollingResistance(const Float& _resistance);
+		Float GetRollingResistance() const { return material.rollingResistance; }
+
+		/// <summary>Speed of the surface (pixels / second, clockwise: the top goes right): what stands on it is carried, like a conveyor belt.</summary>
+		void SetTangentSpeed(const Float& _speed);
+		Float GetTangentSpeed() const { return -material.tangentSpeed * PX_TO_M; }
+
+		/// <summary>
+		/// A one-way platform: other bodies only collide with it from above (the top of the actor, turned with it); they go
+		/// through it from below and from the sides. PlayerMovementComponent stands on it and drops through it with down + jump.
+		/// </summary>
+		void SetOneWay(const bool& _oneWay);
+		bool IsOneWay() const { return oneWay; }
+
+		// ---- Forces, in the units of the Inspector: an impulse changes the velocity by impulse / mass (px/s) at once, a force
+		// by force / mass every second. A torque or an angular impulse turns it the same way with the rotational inertia.
+		// A force lasts one physics step: apply it every frame. They wake the body up. A static body ignores them.
+
+		void AddForce(const FVector2& _force);
+		void AddForceAtPoint(const FVector2& _force, const FVector2& _worldPoint);	// also turns the body (pixels, in the world)
+		void AddImpulse(const FVector2& _impulse);
+		void AddImpulseAtPoint(const FVector2& _impulse, const FVector2& _worldPoint);
+		void AddTorque(const Float& _torque);				// positive: clockwise on screen
+		void AddAngularImpulse(const Float& _impulse);
+
+		// ---- Bodies this one never collides with (a box2d filter joint between the two; both bodies still collide with the rest)
+
+		void IgnoreCollisionWith(const PhysicsComponent* _other, const bool& _ignore = true);
+		bool IsIgnoring(const PhysicsComponent* _other) const;
+
+		/// <summary>The actor of the "ignoredActor" property (its PhysicsComponent is ignored). nullptr: none.</summary>
+		void SetIgnoredActor(Actor* _actor);
+		Actor* GetIgnoredActor() const { return ignoredActor; }
 
 		/// <summary>Whether a world position (pixels) is inside the box2d shape of the body (every piece of a concave polygon).</summary>
 		bool ContainsPoint(const FVector2& _worldPosition) const;
+
+		// ---- Driven by a movement component (PlayerMovementComponent; PhysicsComponentDriving.cpp). At run time only, never saved.
+
+		/// <summary>
+		/// The body becomes a vertical capsule (halfHeight <= radius: a circle) until ClearShapeOverride or another shape is set:
+		/// what other bodies touch is the shape the movement sweeps. The saved shape (sprite's or custom) does not change.
+		/// </summary>
+		void SetCapsuleOverride(const Float& _radius, const Float& _halfHeight, const FVector2& _centerOffset = FVector2());
+		void ClearShapeOverride();
+		bool HasShapeOverride() const { return capsuleOverride; }
+
+		/// <summary>
+		/// A kinematic body follows the actor by VELOCITY during the next physics step (box2d pushes what it meets smoothly and
+		/// knows how fast it goes), instead of being teleported each time the actor moves. Call it every frame; a long move
+		/// (a respawn) teleports. Another body type is placed at once.
+		/// </summary>
+		void DriveTo(const FVector2& _position, const Angle& _rotation, const Float& _deltaTime);
+		/// <summary>Back to teleporting with the actor (the movement component is gone), velocity cleared.</summary>
+		void StopDriving();
+		bool IsDrivenByMovement() const { return drivenByMovement; }
+		/// <summary>
+		/// Driven dynamic body: how much what it met during the physics steps changed its velocity (px/s): the hit a character
+		/// takes (a car, a crate), box2d having used the body's real mass. Zero for a kinematic body.
+		/// </summary>
+		FVector2 GetDriveKnock() const;
 
 		/// <summary>The box2d body (its shapes give the sweep of a ProjectileMovementComponent).</summary>
 		b2BodyId GetBodyId() const { return bodyId; }
@@ -354,18 +466,36 @@ namespace Krampus
     private:
         void DrawDebug() override;	// outline of the box2d shape, where the body is
 
-        ShapeType   shapeType   = ShapeType::Rectangle;	// what the box2d shapes are, to outline them and rebuild them
+        BodyShape   bodyShape   = BodyShape::Box;			// what the box2d shapes are, to rebuild them
         Float       debugRadius = 0.f;						// without the scale
-        FVector2    debugSize;								// without the scale
+        FVector2    debugSize;								// without the scale (a segment: its length in x)
         std::string polygonName = ShapeAssets::DEFAULT_NAME;
         bool        matchSprite = true;
         FVector2    builtScale  = FVector2(1.f, 1.f);		// scale of the actor when the box2d shapes were made
-        std::vector<std::vector<FVector2>>	polygonParts;	// the convex pieces given to box2d (pixels, around the actor, scaled)
+        FVector2    shapeOffset;							// pixels, before the scale
+        Float       shapeAngle  = 0.f;						// degrees
+        Float       cornerRadius = 0.f;						// a box only, pixels
+        bool        chainLoop   = true;
+        bool        chainFlip   = false;
+        b2ChainId   chainId     = b2_nullChainId;			// a chain shape: its segments are in shapeIds too
         std::vector<b2ShapeId>				shapeIds;		// every box2d shape of the body (shapeId is the first)
+        Float                               density     = 1.f;
+        b2SurfaceMaterial                   material    = b2DefaultShapeDef().material;
+        bool                                oneWay      = false;
+        Actor*                              ignoredActor = nullptr;		// the property (cleared by the reflection when it is destroyed)
+        b2JointId                           ignoredJoint = b2_nullJointId;
+        std::vector<b2JointId>              filterJoints;	// IgnoreCollisionWith (box2d destroys them with either body)
         b2Filter    filter      = b2DefaultFilter();		// kept: a new shape gets it too
         ListenerHandle shapeSavedHandle;
         bool        trigger     = false;
         bool        hitEvents   = false;
+        bool        capsuleOverride		= false;	// SetCapsuleOverride (runtime only)
+        Float       overrideRadius		= 0.f;
+        Float       overrideHalfHeight	= 0.f;
+        FVector2    overrideCenter;							// from the actor origin, pixels (a crouched capsule keeps its feet)
+        bool        drivenByMovement	= false;	// DriveTo: the actor's moves do not teleport the body
+        bool        followingBody		= false;	// OnCollisionResolve moves the actor: its move events leave the body alone
+        b2Vec2      driveVelocity		= { 0.f, 0.f };	// m/s given by the last DriveTo
 
         // How many shapes of each other body touch (or overlap) a shape of this one: an event at 0 -> 1 and 1 -> 0 only.
         std::vector<std::pair<PhysicsComponent*, int>>	contactCounts;
@@ -384,9 +514,15 @@ namespace Krampus
         friend class WorldPhysics;
 
         void Init();
+        bool BeginShape(const BodyShape& _shape);	// the old shapes destroyed; false without a body
+        b2Vec2 ToBody(const FVector2& _local) const;	// a point of the shape (pixels) on the body (meters): turned, moved, scaled
         void MakeCircle(const Float& _radius);
         void MakeRectangle(const FVector2& _size);
         void MakePolygon(const std::string& _shapeName);
+        void MakeCapsuleShape(const FVector2& _size);
+        void MakeSegment(const Float& _length);
+        void MakeChain(const std::string& _shapeName);
+        void MakeCapsule();	// the override (SetCapsuleOverride)
         void Rebuild();	// the same shape again, at the scale of the actor
         void DestroyShapes();
         void AddShape(b2ShapeId _shape);

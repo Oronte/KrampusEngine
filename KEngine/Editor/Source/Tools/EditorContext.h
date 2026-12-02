@@ -8,6 +8,7 @@ namespace Krampus
 	class Actor;
 	class Level;
 	class Widget;
+	class EditorSettings;
 
 	/// <summary>
 	/// State shared by the editor panels (Hierarchy, Inspector, Content...) and its menu.
@@ -15,6 +16,7 @@ namespace Krampus
 	struct EditorContext
 	{
 		Engine*						engine		= nullptr;
+		const EditorSettings*		settings	= nullptr;	// preferences of the editor (EditorLayer::editorSettings)
 		Actor*						selected	= nullptr;
 		Widget*						selectedWidget	= nullptr;	// a HUD widget is selected instead of an actor
 		bool						playing		= false;	// the level runs (Play) or is frozen (edit mode)
@@ -193,4 +195,12 @@ namespace Krampus
 	void DrawShapeEditor(EditorContext& _context);
 	/// <summary>Saves the shape being edited if it has changes (before a hot reload, which would lose them).</summary>
 	void SaveShapeEditorChanges();
+
+	/// <summary>Opens the Curve Editor (the float curves of Content/Curves), on _curve when it is given.</summary>
+	void OpenCurveEditor(const std::string& _curve = "");
+	void DrawCurveEditor(EditorContext& _context);
+	/// <summary>Saves the curve being edited if it has changes (before a hot reload, which would lose them).</summary>
+	void SaveCurveEditorChanges();
+	/// <summary>True while the Curve Editor has the focus: Undo, Copy, Paste and Save act on the curve, not on the scene.</summary>
+	bool CurveEditorFocused();
 }

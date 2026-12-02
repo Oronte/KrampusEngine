@@ -5,6 +5,7 @@
 #include "EditorTheme.h"
 #include "FileDrop.h"
 #include "GameplayTagWidgets.h"
+#include "EditorPlugin.h"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui-SFML.h>
@@ -56,15 +57,18 @@ void EditorLayer::OnAttach()
 
 	context.engine->SetLevelPaused(true); // edit mode: the level is shown but not running until Play
 	Logger::collectEntries = true;
+	StartEditorPlugins(context);	// last: ImGui and the settings are ready
 }
 
 void EditorLayer::OnDetach()
 {
 	LOG_MSG(std::string("Editor: stopping") + (IsHotReloading() ? " (hot reload)" : ""));
 	FileDrop::Uninstall();	// first: Windows must not call into this module once it is unloaded
+	StopEditorPlugins(context);	// while ImGui still exists: a plugin may save its window state
 	Debug::displayScale = 1.f;
 	if (IsHotReloading()) SaveSettings();	// the settings changed and not saved yet survive a rebuild
 	if (IsHotReloading()) SaveShapeEditorChanges();
+	if (IsHotReloading()) SaveCurveEditorChanges();
 	if (IsHotReloading()) SaveShaderEditorChanges();
 	if (IsHotReloading()) SaveSession(context);
 	ClearThumbnails();
@@ -184,6 +188,9 @@ void EditorLayer::OnRender(Window& _window)
 	DrawCommandPalette(context);
 	DrawProfiler(context);
 	DrawShapeEditor(context);
+	DrawCurveEditor(context);
+	DrawPluginsWindow(context);
+	DrawEditorPluginWindows(context);	// the windows of the plugins (Plugins/<Name>/Source/Editor)
 
 	ImGui::SFML::Render(_renderWindow);
 
@@ -222,9 +229,11 @@ void EditorLayer::BuildDefaultLayout(unsigned int _dockspace)
 // Shortcuts that work anywhere in the editor. The others are checked where they apply (menu, Viewport, Content).
 void EditorLayer::HandleShortcuts()
 {
-	if (Shortcuts::Pressed("Undo"))
+	// The Curve Editor has its own undo, copy and paste while it has the focus.
+	const bool _sceneKeys = !CurveEditorFocused();
+	if (_sceneKeys && Shortcuts::Pressed("Undo"))
 		context.history.Undo(context);
-	if (Shortcuts::Pressed("Redo") || Shortcuts::Pressed("Redo (second key)"))
+	if (_sceneKeys && (Shortcuts::Pressed("Redo") || Shortcuts::Pressed("Redo (second key)")))
 		context.history.Redo(context);
 
 	if (Shortcuts::Pressed("Play / Stop"))
@@ -239,9 +248,9 @@ void EditorLayer::HandleShortcuts()
 	if (Shortcuts::Pressed("Package Game") && !IsCompiling())
 		StartShip(context);
 
-	if (Shortcuts::Pressed("Copy")) CopySelection(context);
-	if (Shortcuts::Pressed("Paste")) PasteActors(context);
-	if (Shortcuts::Pressed("Duplicate")) DuplicateSelection(context);
+	if (_sceneKeys && Shortcuts::Pressed("Copy")) CopySelection(context);
+	if (_sceneKeys && Shortcuts::Pressed("Paste")) PasteActors(context);
+	if (_sceneKeys && Shortcuts::Pressed("Duplicate")) DuplicateSelection(context);
 
 	// Delete in the Viewport (the Hierarchy checks its own focus).
 	// Show Navigation: the P key, the Tools menu (it changes NavigationSystem::showNavigation) and the Settings window agree.

@@ -14,6 +14,7 @@ namespace Krampus
 	class WorldPhysics : public KrampusObject
 	{
 		b2WorldId							physicsWorldID;
+		b2BodyId							groundBody = b2_nullBodyId;	// GetGroundBody
 		int									subStepsCount = 8;
 
 		static constexpr float				MaxStepTime	= 1.f / 60.f;	// the longest step given to box2d
@@ -39,6 +40,12 @@ namespace Krampus
 		/// body closely (vehicle suspension and tires) are applied here: box2d clears the forces after every step.
 		/// </summary>
 		Event<const float&>					onPreStep;
+
+		/// <summary>
+		/// Broadcast after each box2d step with the step time, before its contact events. The impulses of that step can be read
+		/// (b2Body_GetContactData): a kinematic character reacts to what hit it there.
+		/// </summary>
+		Event<const float&>					onPostStep;
 
 		/// <summary>
 		/// Constructs a CollisionManager associated with the engine world.
@@ -256,6 +263,12 @@ namespace Krampus
 		/// The bodies with a shape touching the circle (pixels).
 		/// </summary>
 		std::vector<class PhysicsComponent*> OverlapCircle(const FVector2& _center, const Float& _radius, const CollisionChannel& _channels = AllChannels()) const;
+
+		/// <summary>
+		/// A static body without shape at the origin of the world: what a joint holds on to when it has no other actor
+		/// (a pendulum hung in the air, a mouse joint). Made the first time it is asked for.
+		/// </summary>
+		b2BodyId GetGroundBody();
 
 		/// <summary>For PhysicsComponent: a shape made, destroyed, a body gone (its shapes are forgotten at once).</summary>
 		void RegisterShape(const b2ShapeId& _shape, PhysicsComponent* _owner);

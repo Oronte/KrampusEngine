@@ -139,6 +139,12 @@ namespace Krampus::InspectorInternal
 		case PropertyType::Shape:
 			_changed = DrawShapePicker(_property.name.c_str(), std::get<std::string>(_value));
 			break;
+		case PropertyType::Curve:
+		case PropertyType::CurveVector:
+		case PropertyType::CurveColor:
+			_changed = DrawCurvePicker(_property.name.c_str(), std::get<std::string>(_value), _property.type == PropertyType::Curve ? CurveType::Float
+				: _property.type == PropertyType::CurveVector ? CurveType::Vector : CurveType::LinearColor);
+			break;
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:
 			_changed = DrawReferencePicker(_property, _object, std::get<std::string>(_value));

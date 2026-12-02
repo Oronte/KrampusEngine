@@ -1,5 +1,6 @@
 #include "ShaderLibrary.h"
 #include "Core/AssetPack.h"
+#include "Plugins/PluginManager.h"
 #include "Utilities/Debug/Logger.h"
 #include <SFML/System/Err.hpp>
 #include <algorithm>
@@ -162,10 +163,10 @@ std::vector<std::string> ShaderLibrary::List()
 {
 	std::vector<std::string> _names;
 	std::error_code _error;
-	// The game's shaders (Content/Shaders), then the engine's (KEngine/Content/Shaders), named "_internal/<name>".
-	const std::pair<std::filesystem::path, std::string> _roots[] = {
-		{ Folder(), "" },
-		{ std::filesystem::path(AssetPack::ENGINE_CONTENT) / "Shaders", "_internal/" } };
+	// The game's shaders (Content/Shaders), then the engine's (KEngine/Content/Shaders), named "_internal/<name>", and the plugins'
+	// (Plugins/<Name>/Content/Shaders), named "_plugin_<Name>/<name>".
+	std::vector<ContentRoot> _roots = { { Folder(), "" } };
+	for (ContentRoot& _root : PluginManager::ExtraContentRoots("Shaders")) _roots.push_back(std::move(_root));
 	for (const auto& [_root, _prefix] : _roots)
 	{
 		if (!std::filesystem::is_directory(_root, _error)) continue;

@@ -334,6 +334,7 @@ float VehicleMovementComponent::CurrentRatio() const
 
 float VehicleMovementComponent::TorqueCurve(const float& _rpmFraction) const
 {
+	if (!engineTorqueCurve.name.empty()) return std::max(0.f, engineTorqueCurve.GetFloatValue(_rpmFraction));
 	if (curve.empty()) return 1.f;
 	if (_rpmFraction <= curve.front().first) return curve.front().second;
 	for (size_t _i = 1; _i < curve.size(); ++_i)

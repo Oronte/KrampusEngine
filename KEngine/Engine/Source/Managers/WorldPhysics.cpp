@@ -7,12 +7,31 @@
 #include <algorithm>
 #include <cmath>
 
+namespace
+{
+	// One-way platforms (PhysicsComponent::SetOneWay): a contact counts only when the other body is on the top side of the
+	// platform (its up, turned with it). Called by box2d on its threads, for shapes with pre-solve events: it only reads.
+	bool OneWayPreSolve(b2ShapeId _shapeA, b2ShapeId _shapeB, b2Manifold* _manifold, void*)
+	{
+		const auto* _a = static_cast<const Krampus::PhysicsComponent*>(b2Shape_GetUserData(_shapeA));
+		const auto* _b = static_cast<const Krampus::PhysicsComponent*>(b2Shape_GetUserData(_shapeB));
+		float _sign = 1.f;	// the manifold normal goes from A to B: turned to go from the platform to the other body
+		b2ShapeId _platform = _shapeA;
+		if (_a && _a->IsOneWay()) {}
+		else if (_b && _b->IsOneWay()) { _sign = -1.f; _platform = _shapeB; }
+		else return true;
+		const b2Vec2 _up = b2RotateVector(b2Body_GetRotation(b2Shape_GetBody(_platform)), b2Vec2(0.f, -1.f));	// y goes down
+		return _sign * b2Dot(_manifold->normal, _up) > 0.7f;
+	}
+}
+
 Krampus::WorldPhysics::WorldPhysics(Engine *_engine)
 	: KrampusObject(_engine)
 {
 	b2WorldDef _physicsWorld = b2DefaultWorldDef();
 	_physicsWorld.gravity *= -1.0f;
 	physicsWorldID = b2CreateWorld(&_physicsWorld);
+	b2World_SetPreSolveCallback(physicsWorldID, &OneWayPreSolve, nullptr);
 }
 
 Krampus::WorldPhysics::~WorldPhysics()
@@ -34,11 +53,20 @@ void Krampus::WorldPhysics::Update()
 	{
 		if (_stepTime > 0.f) onPreStep.Broadcast(_stepTime);
 		b2World_Step(physicsWorldID, _stepTime, subStepsCount);
+		if (_stepTime > 0.f) onPostStep.Broadcast(_stepTime);
 		++stepCount;
 		DispatchEvents();	// box2d keeps the events of the last step only
 	}
 
 	onResolveCollision.Broadcast();
+}
+
+b2BodyId Krampus::WorldPhysics::GetGroundBody()
+{
+	if (b2Body_IsValid(groundBody)) return groundBody;
+	b2BodyDef _def = b2DefaultBodyDef();	// static, no user data: raycasts and events never see it (it has no shape anyway)
+	groundBody = b2CreateBody(physicsWorldID, &_def);
+	return groundBody;
 }
 
 // ---- Events

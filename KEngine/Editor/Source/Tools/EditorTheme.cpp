@@ -49,6 +49,7 @@ namespace
 		{ "Gizmo: rotation",	ImVec4(0.431f, 0.667f, 1.00f, 1.f),		ImVec4(0.431f, 0.667f, 1.00f, 1.f), "Gizmo: the rotation ring." },
 		{ "Play mode",			Rgb(0xE8833A),							Rgb(0xE8833A), "While the game is playing: the outline of the Viewport and the darkened menu bar." },
 		{ "Play button",		Rgb(0x3FA35B),							Rgb(0x3FA35B), "Color of the Play button." },
+		{ "Curve",				Rgb(0x5FB3F0),							Rgb(0x5FB3F0), "The curves of the Curve Editor and their previews (Inspector, Content)." },
 	} };
 
 	std::array<ImVec4, CUSTOM_COUNT> customColors;

@@ -76,6 +76,9 @@ namespace
 		case PropertyType::GameplayTagContainer:
 		case PropertyType::GameplayTagQuery:
 		case PropertyType::Shape:
+		case PropertyType::Curve:
+		case PropertyType::CurveVector:
+		case PropertyType::CurveColor:
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:
 		case PropertyType::Sound:	return PropertyValue(_text);

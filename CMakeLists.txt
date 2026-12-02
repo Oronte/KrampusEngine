@@ -38,6 +38,7 @@ set(KRAMPUS_ARCH "x64")
 
 # The code is in KEngine/; the generated projects go to Intermediate/<Engine|Game|Ship|Editor> (binaryDir of the preset).
 add_subdirectory(KEngine/Engine Engine)
+include(KEngine/CMake/Plugins.cmake)	# Plugins/<Name>: Plugin_<Name> targets, used by Game, Ship and Editor
 add_subdirectory(KEngine/Game Game)
 add_subdirectory(KEngine/Ship Ship)
 add_subdirectory(KEngine/Editor Editor)

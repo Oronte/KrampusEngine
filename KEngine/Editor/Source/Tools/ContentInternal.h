@@ -7,7 +7,7 @@
 // What the files ContentPanel*.cpp share (the Content browser is split in several files to stay readable).
 namespace Krampus::ContentInternal
 {
-	enum class Kind { Folder, Scene, Script, Texture, Audio, Font, Shape, Shader, Other };
+	enum class Kind { Folder, Scene, Script, Texture, Audio, Font, Shape, Curve, Shader, Other };
 
 	inline constexpr const char* DRAG_CONTENT = "KRAMPUS_CONTENT";
 
@@ -22,6 +22,7 @@ namespace Krampus::ContentInternal
 	std::string LowerExtension(const std::filesystem::path& _path);
 	std::string ShaderNameOf(const std::filesystem::path& _file);
 	std::string ShapeNameOf(const std::filesystem::path& _file);
+	std::string CurveNameOf(const std::filesystem::path& _file);
 	Kind KindOf(const std::filesystem::directory_entry& _entry);
 	const char* NameOfKind(const Kind& _kind);
 	void DrawIcon(ImDrawList* _draw, const ImVec2& _min, const ImVec2& _max, const std::filesystem::directory_entry& _entry, const Kind& _kind, const bool& _hovered);

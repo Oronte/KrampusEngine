@@ -56,7 +56,9 @@ namespace Krampus
 		/// of _projectRoot/Settings (not its Editor folder). Used by the packaging tool.
 		/// </summary>
 		/// <param name="_report">What was packed, or why it failed.</param>
-		static bool BuildPak(const std::filesystem::path& _projectRoot, const std::filesystem::path& _outPak, std::string& _report);
+		/// <param name="_plugins">Plugins compiled in the game: Plugins/<Name>/Content/<Folder>/X is packed as Content/<Folder>/_plugin_<Name>/X.</param>
+		static bool BuildPak(const std::filesystem::path& _projectRoot, const std::filesystem::path& _outPak, std::string& _report,
+			const std::vector<std::string>& _plugins = { });
 
 		/// <summary>"Content\Scenes/Main.KA7" becomes "content/scenes/main.ka7".</summary>
 		static std::string Normalize(const std::filesystem::path& _path);
@@ -67,8 +69,15 @@ namespace Krampus
 		/// <summary>
 		/// The file on the disk for a Content path. "Content/<Folder>/_internal/<File>" names an asset of the engine (Default.png,
 		/// DefaultFont, the built-in shaders...): it lives in KEngine/Content/<Folder>/<File>, so Content/ holds only the game.
-		/// A pak stores it under its Content name. Any other path comes back as it is.
+		/// "Content/<Folder>/_plugin_<Plugin>/<File>" names an asset of a plugin: Plugins/<Plugin>/Content/<Folder>/<File>.
+		/// A pak stores both under their Content name. Any other path comes back as it is.
 		/// </summary>
 		static std::filesystem::path DiskPath(const std::filesystem::path& _path);
+
+		/// <summary>Folder of the plugins, from the project root (Plugins/<Name>/Content holds the assets of a plugin).</summary>
+		static constexpr const char* PLUGINS_FOLDER = "Plugins";
+
+		/// <summary>The folder name that marks the assets of a plugin in a Content path: Content/Textures/_plugin_<Name>/X.</summary>
+		static constexpr const char* PLUGIN_PREFIX = "_plugin_";
 	};
 }

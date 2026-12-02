@@ -52,6 +52,9 @@ namespace
 		case PropertyType::GameplayTagContainer:
 		case PropertyType::GameplayTagQuery:
 		case PropertyType::Shape:
+		case PropertyType::Curve:
+		case PropertyType::CurveVector:
+		case PropertyType::CurveColor:
 		case PropertyType::Sound:
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:
@@ -416,6 +419,8 @@ void SceneLevel::InitLevel()
 
 	if (!scenePath.empty())
 		Scene::Load(*this, scenePath);
+	else if (!templatePath.empty())
+		Scene::Load(*this, templatePath);
 }
 
 // ---- Copy / paste of actors (editor)

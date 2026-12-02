@@ -90,6 +90,18 @@ void Krampus::SpatialSoundComponent::SetSoundFile(const String& _fileName, const
 	sound.SetAttenuation(_attenuation);
 }
 
+void Krampus::SpatialSoundComponent::SetVolume(const float _volume)
+{
+	if (curveAttenuating) baseVolume = _volume;
+	else sound.SetVolume(_volume);
+}
+
+void Krampus::SpatialSoundComponent::SetAttenuation(const float _attenuation)
+{
+	if (curveAttenuating) baseAttenuation = _attenuation;
+	else sound.SetAttenuation(_attenuation);
+}
+
 void Krampus::SpatialSoundComponent::Play()
 {
 	LOG(VerbosityType::Verbose, "Sound: play '" + soundFile + "' on " + GetName());
@@ -115,4 +127,26 @@ void Krampus::SpatialSoundComponent::Tick(const Float& _deltaTime)
 	const FVector2 _position = GetPosition();
 	sound.SetVelocity(ToAudioSpace(_position - previousPosition));
 	previousPosition = _position;
+
+	// The attenuation curve: the volume follows the distance to the listener (SFML's own attenuation is off meanwhile).
+	const bool _useCurve = !attenuationCurve.name.empty();
+	if (_useCurve && !curveAttenuating)
+	{
+		baseVolume = sound.GetVolume();
+		baseAttenuation = sound.GetAttenuation();
+		sound.SetAttenuation(0.f);
+		curveAttenuating = true;
+	}
+	else if (!_useCurve && curveAttenuating)
+	{
+		curveAttenuating = false;
+		sound.SetVolume(baseVolume);
+		sound.SetAttenuation(baseAttenuation);
+	}
+	if (curveAttenuating)
+	{
+		const sf::Vector3f _listener = sf::Listener::getPosition();	// the 2D plane is X / Z (AudioListenerComponent)
+		const float _distance = std::hypot(_position.x - _listener.x, _position.y - _listener.z);
+		sound.SetVolume(baseVolume * std::clamp(attenuationCurve.GetFloatValue(_distance), 0.f, 1.f));
+	}
 }

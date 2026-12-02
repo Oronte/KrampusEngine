@@ -10,7 +10,13 @@ set(BIN_DIR "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<
 file(GLOB_RECURSE EDITOR_HEADERS CONFIGURE_DEPENDS "Source/Tools/*.h" "Source/Module/*.h")
 file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS "Source/Tools/*.cpp" "Source/Module/*.cpp")
 
-add_library(EditorModule SHARED ${EDITOR_HEADERS} ${EDITOR_SOURCES} $<TARGET_OBJECTS:Game>)
+# The plugins that are on (KEngine/CMake/Plugins.cmake): their runtime and editor objects go in the module like the Game's.
+set(PLUGIN_OBJECTS "")
+foreach(PLUGIN_TARGET IN LISTS KRAMPUS_PLUGIN_RUNTIME_TARGETS KRAMPUS_PLUGIN_EDITOR_TARGETS)
+    list(APPEND PLUGIN_OBJECTS $<TARGET_OBJECTS:${PLUGIN_TARGET}>)
+endforeach()
+
+add_library(EditorModule SHARED ${EDITOR_HEADERS} ${EDITOR_SOURCES} $<TARGET_OBJECTS:Game> ${PLUGIN_OBJECTS})
 
 target_include_directories(EditorModule PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/Tools
@@ -28,6 +34,8 @@ target_link_directories(EditorModule PRIVATE
 target_link_libraries(EditorModule PRIVATE
     Engine
     Game
+    ${KRAMPUS_PLUGIN_RUNTIME_TARGETS}
+    ${KRAMPUS_PLUGIN_EDITOR_TARGETS}
 
     # SFML Debug libraries
     $<$<CONFIG:Debug>:sfml-graphics-d>

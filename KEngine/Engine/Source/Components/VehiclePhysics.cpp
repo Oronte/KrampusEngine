@@ -96,7 +96,8 @@ void VehicleMovementComponent::UpdateSteering()
 	}
 	// Less angle at speed (a twitchy car at 200 km/h is no fun).
 	const float _speedFactor = std::clamp(GetSpeedKmh() / std::max(highSpeedSteerSpeed, 1.f), 0.f, 1.f);
-	const float _limit = maxSteerAngle * (1.f + (highSpeedSteerFactor - 1.f) * _speedFactor) * PI_F / 180.f;
+	const float _angleFactor = steerAngleBySpeed.name.empty() ? 1.f + (highSpeedSteerFactor - 1.f) * _speedFactor : std::max(0.f, steerAngleBySpeed.GetFloatValue(std::abs(GetSpeedKmh())));
+	const float _limit = maxSteerAngle * _angleFactor * PI_F / 180.f;
 	const float _angle = steering * _limit;
 
 	// Ackermann: the inner wheel turns more, both point at the same turning center (on the rear axle line).
@@ -212,6 +213,9 @@ bool VehicleMovementComponent::CastSuspension(VehicleWheelState& _wheel, const b
 	const b2WorldId _world = GetLevel()->GetWorldPhysics().GetPhysicsWorldID();
 	const CollisionChannel _channels = static_cast<CollisionChannel>(static_cast<std::uint64_t>(static_cast<std::uint32_t>(collisionChannels)));
 	MovementInternal::SweepSetup _setup = MovementInternal::MakeSetup(GetOwner(), nullptr, _channels, false, wheelRadius, _start);
+	// Only what a wheel can stand on: the face of a wall the car drives into is not ground (the wheel climbed it, the car reared up).
+	_setup.query.up = _up2;
+	_setup.query.minUpNormal = 0.3f;
 	Float _fraction = 1.f;
 	if (static_cast<VehicleSweep>(suspensionSweep) == VehicleSweep::Circle && _length > 0.f)
 	{

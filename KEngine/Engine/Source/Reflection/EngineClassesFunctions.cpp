@@ -63,6 +63,10 @@ namespace Krampus::EngineClassHelpers
 		ClassInfo& _info = Describe("PhysicsComponent", "Component");
 		_info.AddFunction<PhysicsComponent, FVector2>("SetLinearVelocity", [](PhysicsComponent& _c, const FVector2& _velocity) { _c.SetLinearVelocity(_velocity); });
 		_info.AddFunction<PhysicsComponent, float>("SetAngularVelocity", [](PhysicsComponent& _c, const float& _velocity) { _c.SetAngularVelocity(Float(_velocity)); });
+		_info.AddFunction<PhysicsComponent, FVector2>("AddImpulse", [](PhysicsComponent& _c, const FVector2& _impulse) { _c.AddImpulse(_impulse); });
+		_info.AddFunction<PhysicsComponent, FVector2>("AddForce", [](PhysicsComponent& _c, const FVector2& _force) { _c.AddForce(_force); });
+		_info.AddFunction<PhysicsComponent, float>("AddAngularImpulse", [](PhysicsComponent& _c, const float& _impulse) { _c.AddAngularImpulse(Float(_impulse)); });
+		_info.AddFunction<PhysicsComponent, float>("AddTorque", [](PhysicsComponent& _c, const float& _torque) { _c.AddTorque(Float(_torque)); });
 	}
 
 	// "Game" is the target of the functions that are not about one object.

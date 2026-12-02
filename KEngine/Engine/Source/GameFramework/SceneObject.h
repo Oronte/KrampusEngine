@@ -22,6 +22,7 @@ namespace Krampus
 		Transform						localTransform;				// in the parent (the world one without a parent): what a child keeps
 		Bool							pendingDestroy	= false;
 		Bool							constructed		= false;	// Construct() ran: the components added from now on are constructed at once
+		Bool							begunPlay		= false;	// BeginPlay() ran: the components added from now on begin play at once
 		int								componentLoops	= 0;		// > 0 while the components are walked (ForEachComponent)
 		std::vector<ComponentType*>		removedComponents;			// removed during a walk: deleted when it ends
 
@@ -125,6 +126,7 @@ namespace Krampus
 			Type* _raw = _component.get();
 			components.push_back(std::move(_component));
 			if (constructed) _raw->Construct();
+			if (begunPlay) _raw->BeginPlay();	// added during the game (a script, a spawned actor filled after its spawn)
 			LOG(VerbosityType::Verbose, "Component: " + std::string(typeid(Type).name()) + " added to " + GetName());
 			return _raw;
 		}

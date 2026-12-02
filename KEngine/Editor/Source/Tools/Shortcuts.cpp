@@ -110,6 +110,13 @@ void Shortcuts::Initialize()
 	_add("Duplicate",			"Scene",	{ ImGuiKey_D, true, false, false });
 	_add("Rename File",			"Content",	{ ImGuiKey_F2, false, false, false });
 	_add("Delete File",			"Content",	{ ImGuiKey_Delete, false, false, false });
+	// The Curve Editor also answers Save Scene, Undo, Redo, Copy, Paste, Delete Selection and Focus Selection while it has the focus.
+	_add("Curve: Select All",	"Curve Editor",	{ ImGuiKey_A, true, false, false });
+	_add("Curve: Cubic Auto",	"Curve Editor",	{ ImGuiKey_1, false, false, false });
+	_add("Curve: Cubic User",	"Curve Editor",	{ ImGuiKey_2, false, false, false });
+	_add("Curve: Cubic Break",	"Curve Editor",	{ ImGuiKey_3, false, false, false });
+	_add("Curve: Linear",		"Curve Editor",	{ ImGuiKey_4, false, false, false });
+	_add("Curve: Constant",		"Curve Editor",	{ ImGuiKey_5, false, false, false });
 
 	// The file only holds what was changed.
 	std::ifstream _file(FILE_PATH);

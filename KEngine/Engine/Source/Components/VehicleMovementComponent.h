@@ -1,6 +1,7 @@
 #pragma once
 #include "Component.h"
 #include "Reflection/EventList.h"
+#include "Curves/CurveAssets.h"
 #include "Utilities/Math/Physics.h"
 #include "Utilities/System/Debuggable.h"
 #include "box2d/box2d.h"
@@ -108,6 +109,7 @@ namespace Krampus
 		float		maxRPM					= 7000.f;
 		float		idleRPM					= 900.f;
 		std::string	torqueCurve				= "0:0.55;0.25:0.8;0.5:0.95;0.7:1;0.9:0.9;1:0.75";	// rpm / maxRPM : torque / maxTorque
+		CurveFloat	engineTorqueCurve;					// optional, replaces torqueCurve: time = rpm / maxRPM (0 to 1), value = torque / maxTorque
 		float		engineBrakeTorque		= 70.f;		// N.m slowing the car when the throttle is released
 		float		engineRevUpRate			= 9000.f;	// RPM / s when nothing holds the engine (neutral, gear change)
 		float		engineRevDownRate		= 5000.f;
@@ -133,6 +135,7 @@ namespace Krampus
 		float		steeringReturnRate		= 6.f;		// back to the center
 		float		highSpeedSteerFactor	= 0.4f;		// part of the angle left at highSpeedSteerSpeed
 		float		highSpeedSteerSpeed		= 130.f;	// km/h
+		CurveFloat	steerAngleBySpeed;					// optional, replaces the two above: time = km/h, value = part of maxSteerAngle left
 		float		ackermannAccuracy		= 1.f;		// 1: the inner wheel turns more (no tire scrub)
 
 		// ---- Brakes

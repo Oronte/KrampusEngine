@@ -18,6 +18,7 @@ namespace Krampus::InspectorInternal
 	// InspectorPickers.cpp
 	bool DrawAssetPicker(const char* _label, std::string& _path, const AssetKind& _kind, const char* _emptyChoice = nullptr);
 	bool DrawShapePicker(const char* _label, std::string& _shape);
+	bool DrawCurvePicker(const char* _label, std::string& _curve, CurveType _type);
 	bool DrawScenePicker(const char* _label, std::string& _scene);
 	bool DrawFlags(const PropertyInfo& _property, int& _bits);
 

@@ -89,6 +89,7 @@ void Krampus::SceneObject<Self, ComponentType>::Deconstruct()
 template <typename Self, typename ComponentType>
 void Krampus::SceneObject<Self, ComponentType>::BeginPlay()
 {
+	begunPlay = true;	// first: a component added by another's BeginPlay begins at once (the walk below skips it)
 	ForEachComponent([](ComponentType* _component) { _component->BeginPlay(); });
 }
 

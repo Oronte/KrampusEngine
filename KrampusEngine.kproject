@@ -2,3 +2,5 @@
 # (right-click: Launch Game, Generate Visual Studio Files).
 name = KrampusEngine
 engineVersion = 1.1
+disabledPlugins = 
+enabledPlugins = ExamplePlugin;Test;jcapteurien

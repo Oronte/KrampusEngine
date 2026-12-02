@@ -114,6 +114,13 @@ namespace Krampus
 		// ---- Simulation
 		float		maxSimulationTimeStep		= 1.f / 60.f;	// longer frames are cut in steps
 
+		// ---- Physics objects (Unreal's bEnablePhysicsInteraction): dynamic bodies it walks into are pushed (by mass: a light
+		// crate goes at its speed, a heavy one barely), what hits it pushes it back (a car knocks it away), its weight presses
+		// on what it stands on.
+		bool		enablePhysicsInteraction	= true;
+		float		mass						= 80.f;		// kg
+		float		maxPushForce				= 800.f;	// newtons it can push with (a person: 500 to 1000)
+
 		// ---- Events
 		Event<>											onJumped;
 		Event<const Float&>								onLanded;			// the speed it hit the floor at
@@ -130,6 +137,7 @@ namespace Krampus
 
 		void BeginPlay() override;
 		void Tick(const Float& _deltaTime) override;
+		void Deconstruct() override;
 
 		// ---- Input (what a script or an event list calls)
 		/// <summary>A direction to move this frame (added up, then used and cleared by the next Tick). Platformer: only x matters (y: crouch / drop).</summary>
@@ -210,6 +218,14 @@ namespace Krampus
 		b2BodyId		floorBody			= b2_nullBodyId;
 		FVector2		floorBodyPosition;					// where the floor body was last frame (moving platforms)
 		FVector2		platformVelocity;
+
+		// Physics objects (PlayerMovementInteraction.cpp)
+		float			stepTime			= 0.f;		// of the simulation step running (pushes are impulses)
+		float			pushBudget			= 0.f;		// N.s the player can still push with in this step (maxPushForce * stepTime)
+		bool PushObject(const RaycastHitInfo& _hit, const FVector2& _normal, Float& _keepInto);
+		void PrepareInteractionBody(class PhysicsComponent* _body);
+		void PressOnFloor(const Float& _dt);
+		void UpdateBody(const Float& _dt);
 
 		void StartMoving();
 		void PrepareBody();

@@ -16,7 +16,13 @@ project(Ship LANGUAGES CXX)
 # Debug and Release: the dynamic libraries and the files of Content on the disk, to run the game from Visual Studio.
 set(SHIP_BIN_DIR "${CMAKE_SOURCE_DIR}/Binaries/${KRAMPUS_PLATFORM}-${KRAMPUS_ARCH}/$<CONFIG>/Game")
 
-add_executable(KrampusGame Source/Main.cpp $<TARGET_OBJECTS:Game>)
+# The runtime part of the plugins that are on (KEngine/CMake/Plugins.cmake); their editor part never goes in the game.
+set(PLUGIN_OBJECTS "")
+foreach(PLUGIN_TARGET IN LISTS KRAMPUS_PLUGIN_RUNTIME_TARGETS)
+    list(APPEND PLUGIN_OBJECTS $<TARGET_OBJECTS:${PLUGIN_TARGET}>)
+endforeach()
+
+add_executable(KrampusGame Source/Main.cpp $<TARGET_OBJECTS:Game> ${PLUGIN_OBJECTS})
 
 target_include_directories(KrampusGame PRIVATE
     ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/include
@@ -31,6 +37,7 @@ target_link_directories(KrampusGame PRIVATE
 target_link_libraries(KrampusGame PRIVATE
     Engine
     Game
+    ${KRAMPUS_PLUGIN_RUNTIME_TARGETS}
 
     # SFML Debug libraries (dynamic)
     $<$<CONFIG:Debug>:sfml-graphics-d>
@@ -151,6 +158,7 @@ add_custom_target(Package
         -D "LAUNCHER=$<TARGET_FILE:KrampusLauncher>"
         -D "VC_ROOT=${VC_ROOT}"
         -D "DEFAULT_ROOT=${PACKAGE_DIR}"
+        -D "PLUGINS=${KRAMPUS_PLUGINS_COMMA}"
         -P "${CMAKE_SOURCE_DIR}/KEngine/CMake/Package.cmake"
     DEPENDS KrampusGame PackTool KrampusLauncher
     COMMENT "Packaging the game ($<CONFIG>)..."

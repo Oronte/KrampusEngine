@@ -24,6 +24,7 @@ namespace Krampus
 		KPROPERTY(Bool, showNavigation) = false;					// navigation meshes, modifiers, links and agent paths (key P)
 		KPROPERTY_RANGE(Int, consoleMaxLines, 100, 20000) = 2000;	// lines kept by the Console
 		KPROPERTY(Bool, autoScrollConsole) = true;
+		KPROPERTY_AS(String, newSceneTemplate, Scene) = "";			// scene copied by File > New Scene (empty: an empty scene)
 
 		// Console filters (the check boxes at the top of the Console), kept from one session to the next.
 		KPROPERTY(Bool, consoleShowVerbose) = true;		// Verbose and VeryVerbose
@@ -40,6 +41,7 @@ namespace Krampus
 		KTOOLTIP(showNavigation, "Shows the navigation meshes, modifiers, links and agent paths in the Viewport (key P).");
 		KTOOLTIP(consoleMaxLines, "Lines kept by the Console: the oldest ones are dropped (the log file keeps everything).");
 		KTOOLTIP(autoScrollConsole, "The Console follows the newest line.");
+		KTOOLTIP(newSceneTemplate, "Scene of Content/Scenes that File > New Scene starts from. It is a copy: saving asks for a new name and the template is never changed. None = an empty scene with a camera.");
 		KTOOLTIP(consoleShowVerbose, "Console filter: Verbose and VeryVerbose lines (repeated details).");
 		KTOOLTIP(consoleShowLog, "Console filter: Log lines (useful context, grey).");
 		KTOOLTIP(consoleShowMessages, "Console filter: Display messages (milestones).");
@@ -56,6 +58,7 @@ namespace Krampus
 			showNavigation = false;
 			consoleMaxLines = 2000;
 			autoScrollConsole = true;
+			newSceneTemplate.clear();
 			consoleShowVerbose = true;
 			consoleShowLog = true;
 			consoleShowMessages = true;

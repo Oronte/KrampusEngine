@@ -63,6 +63,7 @@ void PlayerMovementComponent::Depenetrate()
 		const FVector2 _position = _owner->GetPosition(), _center = CapsuleCenter(_position);
 		SweepSetup _setup = MakeSetup(_owner, nullptr, Channels(), useOwnerShape, capsuleRadius, _center, CurrentHalfHeight());
 		_setup.query.oneWayTag = oneWayPlatformTag;
+		_setup.query.ignoreDynamicOverlap = enablePhysicsInteraction;	// those are pushed out by box2d, and hit the player through OnPostStep
 		const Penetration _penetration = FindPenetration(_world, _setup, _center);
 		if (!_penetration.found) return;
 		_owner->SetPosition(_position + _penetration.normal * (_penetration.depth + SKIN));
@@ -184,6 +185,11 @@ PlayerMovementComponent::MoveResult PlayerMovementComponent::MoveWithSlide(const
 		FVector2 _rest = _remaining * (1.f - _fraction);
 		const FVector2 _normal = _hit.normal;
 
+		// A dynamic body in the way is pushed (not a floor it walks on): the player then goes on at the speed it took.
+		Float _keepInto = 0.f;
+		const bool _platformer = static_cast<PlayerMovementType>(movementType) == PlayerMovementType::Platformer;
+		if (!_platformer || !IsWalkable(_normal)) PushObject(_hit, _normal, _keepInto);
+
 		if (IsWalkable(_normal))
 		{
 			_result.landed = true;
@@ -218,6 +224,7 @@ PlayerMovementComponent::MoveResult PlayerMovementComponent::MoveWithSlide(const
 		}
 		const Float _into = velocity.Dot(_normal);
 		if (_into < 0.f) velocity = velocity - _normal * _into;
+		if (_keepInto > 0.f) velocity = velocity - _normal * _keepInto;	// along with the pushed body
 		_remaining = _rest;
 	}
 	return _result;

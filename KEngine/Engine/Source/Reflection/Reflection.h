@@ -2,6 +2,7 @@
 #include "GameFramework/Level.h"
 #include "Reflection/EventList.h"
 #include "GameplayTags/GameplayTag.h"
+#include "Curves/CurveAssets.h"
 
 // Reflection for the editor and for scenes (.ka7). Usage, in the header of an Actor or Component:
 //
@@ -17,7 +18,7 @@
 //       KPROPERTY(SpriteComponent*, sprite) = nullptr;   // a component of an actor of the scene
 //   };
 //
-// Supported types: bool, int, float, String (std::string), FVector2, Color.
+// Supported types: bool, int, float, String (std::string), FVector2, Color, CurveFloat, CurveVector, CurveLinearColor (curves of Content/Curves: curve.GetFloatValue(time)...).
 // References: a pointer to Actor, Component or any class derived from them (include its header). Only objects of that class can be
 // picked; the scene saves which one it is and finds it again when it loads; the pointer becomes nullptr when its target is destroyed.
 // Components that scenes and the editor can add by name use KCOMPONENT(Class, Parent) with a public constructor Class(Actor*).
@@ -48,7 +49,10 @@ namespace Krampus
 		GameplayTagQuery,	// stored as a string ("all=A;B|any=C|none=D"): all of, any of, none of
 		Shape,			// stored as a string (name of a shape of Content/Shapes, without .kshape), picked from a list, edited in the Shape Editor
 		ActorRef,		// a pointer to an actor of the level, stored as a string (Reflection::EncodeReference): see PropertyInfo::getObject
-		ComponentRef	// a pointer to a component of an actor of the level, stored the same way
+		ComponentRef,	// a pointer to a component of an actor of the level, stored the same way
+		Curve,			// a CurveFloat: stored as a string (name of a curve of Content/Curves, without .kcurve), picked from a list, edited in the Curve Editor
+		CurveVector,	// a CurveVector: stored the same way, only Vector curves are listed
+		CurveColor		// a CurveLinearColor: stored the same way, only LinearColor curves are listed
 	};
 
 	/// <summary>
@@ -105,6 +109,10 @@ namespace Krampus
 		inline constexpr bool IsReference = std::is_pointer_v<T>
 			&& (std::is_base_of_v<Actor, std::remove_cv_t<std::remove_pointer_t<T>>> || std::is_base_of_v<Component, std::remove_cv_t<std::remove_pointer_t<T>>>);
 
+		/// <summary>True for CurveFloat, CurveVector and CurveLinearColor: the name of a curve of Content/Curves.</summary>
+		template <typename T>
+		inline constexpr bool IsCurve = std::is_same_v<T, CurveFloat> || std::is_same_v<T, CurveVector> || std::is_same_v<T, CurveLinearColor>;
+
 		/// <summary>
 		/// What a scene saves for a reference: "" (nullptr), "<actor id>" for an actor, "<actor id>/<ComponentClass>" for a component.
 		/// </summary>
@@ -135,6 +143,7 @@ namespace Krampus
 			else if constexpr (std::is_same_v<T, GameplayTag>)						return PropertyType::GameplayTag;
 			else if constexpr (std::is_same_v<T, GameplayTagContainer>)				return PropertyType::GameplayTagContainer;
 			else if constexpr (std::is_same_v<T, GameplayTagQuery>)					return PropertyType::GameplayTagQuery;
+			else if constexpr (IsCurve<T>)									return T::TYPE == CurveType::Float ? PropertyType::Curve : T::TYPE == CurveType::Vector ? PropertyType::CurveVector : PropertyType::CurveColor;
 			else static_assert(AlwaysFalse<T>, "KPROPERTY: unsupported type");
 		}
 
@@ -144,6 +153,7 @@ namespace Krampus
 			if constexpr (std::is_same_v<T, EventList>)			return _value.Encode();
 			else if constexpr (std::is_same_v<T, GameplayTag>)	return _value.GetName();
 			else if constexpr (std::is_same_v<T, GameplayTagContainer> || std::is_same_v<T, GameplayTagQuery>)	return _value.Encode();
+			else if constexpr (IsCurve<T>)					return _value.name;
 			else											return _value;
 		}
 
@@ -154,6 +164,7 @@ namespace Krampus
 			else if constexpr (std::is_same_v<T, GameplayTag>)				return GameplayTag::Request(std::get<std::string>(_value));
 			else if constexpr (std::is_same_v<T, GameplayTagContainer>)		return GameplayTagContainer::Decode(std::get<std::string>(_value));
 			else if constexpr (std::is_same_v<T, GameplayTagQuery>)			return GameplayTagQuery::Decode(std::get<std::string>(_value));
+			else if constexpr (IsCurve<T>)							return T{ std::get<std::string>(_value) };
 			else															return std::get<T>(_value);
 		}
 	}
@@ -506,6 +517,19 @@ public: \
 #define KPROPERTY(Type, Name)						KPROPERTY_IMPL(Type, Name, 0.f, 0.f, false)
 #define KPROPERTY_RANGE(Type, Name, Min, Max)		KPROPERTY_IMPL(Type, Name, Min, Max, false)
 #define KPROPERTY_READONLY(Type, Name)				KPROPERTY_IMPL(Type, Name, 0.f, 0.f, true)
+
+// A string property edited with a picker instead of a text field: KPROPERTY_AS(String, nextLevel, Scene) = "Arena";
+// Kind = a PropertyType (Scene, Texture, Font, Sound...).
+#define KPROPERTY_AS(Type, Name, Kind) \
+private: \
+	static void _KDeclare_##Name(::Krampus::ClassInfo& _info) \
+	{ \
+		_info.AddProperty<ThisClass, Type>(#Name, &ThisClass::Name, 0.f, 0.f, false); \
+		_info.SetLastPropertyType(::Krampus::PropertyType::Kind); \
+	} \
+	static inline ::Krampus::PropertyRegistrar _KPropertyRegistrar_##Name{ KClassName, &_KDeclare_##Name }; \
+public: \
+	Type Name
 
 // The help shown when the mouse is over a property in the Inspector. Put it after the KPROPERTY:
 //   KPROPERTY(Float, speed) = 300.f;

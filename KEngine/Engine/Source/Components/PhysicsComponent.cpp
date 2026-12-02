@@ -78,19 +78,33 @@ void Krampus::PhysicsComponent::Deconstruct()
 	bodyId = b2_nullBodyId;
 	shapeId = b2_nullShapeId;
 	shapeIds.clear();
+	chainId = b2_nullChainId;
+	ignoredJoint = b2_nullJointId;	// box2d destroyed the joints with the body
+	filterJoints.clear();
 }
 
 void Krampus::PhysicsComponent::OnCollisionResolve()
 {
-    if (!b2Body_IsValid(bodyId) || b2Body_GetType(bodyId) != b2_dynamicBody)
-        return;
+    if (!b2Body_IsValid(bodyId)) return;
+    // Dynamic bodies move the actor. Kinematic ones too when they are given a velocity (a platform moved by SetLinearVelocity),
+    // unless a movement component drives them (the actor is ahead of the body there: it is where the body is going).
+    const b2BodyType _type = b2Body_GetType(bodyId);
+    if (_type == b2_staticBody || (_type == b2_dynamicBody && drivenByMovement)) return;	// a driven body follows its actor
+    if (_type == b2_kinematicBody)
+    {
+        const b2Vec2 _velocity = b2Body_GetLinearVelocity(bodyId);
+        if (drivenByMovement || (_velocity.x == 0.f && _velocity.y == 0.f && b2Body_GetAngularVelocity(bodyId) == 0.f)) return;
+    }
 
     b2Vec2 _pos = b2Body_GetPosition(bodyId);
     FVector2 _sfPos = FVector2(_pos.x, _pos.y) * PX_TO_M;
     float _angle = b2Rot_GetAngle(b2Body_GetRotation(bodyId));
 
+    // The actor follows the body: its move events must not teleport the body back (SetPosition would put it at the old angle).
+    followingBody = true;
     SetPosition(_sfPos);
     SetRotation(Angle(_angle));
+    followingBody = false;
 }
 
 void Krampus::PhysicsComponent::SetDynamic()
@@ -263,11 +277,13 @@ void Krampus::PhysicsComponent::Init()
      collisionResolveHandle = GetLevel()->GetWorldPhysics().onResolveCollision.AddListener(this, &PhysicsComponent::OnCollisionResolve);
      moveHandle = GetOwner()->onMove.AddListener([this] (FVector2 _pos)
      {
+         if (drivenByMovement || followingBody) return;	// DriveTo moves it by velocity at the end of the frame
          FVector2 _meterPos = _pos / PX_TO_M;
          b2Body_SetTransform(bodyId, b2Vec2(_meterPos.x, _meterPos.y), b2MakeRot(GetRotation()));
      });
      rotateHandle = GetOwner()->onRotate.AddListener([this] (Angle _rot)
      {
+         if (drivenByMovement || followingBody) return;
          FVector2 _meterPos = GetPosition() / PX_TO_M;
          b2Body_SetTransform(bodyId, b2Vec2(_meterPos.x, _meterPos.y), b2MakeRot(_rot));
      });
@@ -281,7 +297,7 @@ void Krampus::PhysicsComponent::Init()
      // A shape saved in the Shape Editor is rebuilt at once.
      shapeSavedHandle = ShapeAssets::OnChanged().AddListener([this](const std::string& _name)
      {
-         if (shapeType == ShapeType::Polygon && _name == polygonName) MakePolygon(polygonName);
+         if ((bodyShape == BodyShape::Polygon || bodyShape == BodyShape::Chain) && _name == polygonName && !capsuleOverride) Rebuild();
      });
 }
 
@@ -295,7 +311,7 @@ void Krampus::PhysicsComponent::SyncWithSprite()
 {
     if (!b2Body_IsValid(bodyId)) return;
     if (GetScale() != builtScale) Rebuild();
-    if (!matchSprite) return;
+    if (!matchSprite || capsuleOverride) return;
 
     SpriteComponent* _sprite = GetOwner()->GetComponent<SpriteComponent>();
     if (!_sprite) return;
@@ -304,15 +320,15 @@ void Krampus::PhysicsComponent::SyncWithSprite()
     switch (_sprite->GetShapeType())
     {
     case ShapeType::Circle:
-        if (shapeType != ShapeType::Circle || static_cast<float>(debugRadius) != static_cast<float>(_sprite->GetRadius()))
+        if (bodyShape != BodyShape::Circle || static_cast<float>(debugRadius) != static_cast<float>(_sprite->GetRadius()))
             MakeCircle(_sprite->GetRadius());
         break;
     case ShapeType::Rectangle:
-        if (shapeType != ShapeType::Rectangle || debugSize != _sprite->GetSize())
+        if (bodyShape != BodyShape::Box || debugSize != _sprite->GetSize())
             MakeRectangle(_sprite->GetSize());
         break;
     case ShapeType::Polygon:
-        if (shapeType != ShapeType::Polygon || polygonName != _sprite->GetShapeObject()->GetPolygonName())
+        if (bodyShape != BodyShape::Polygon || polygonName != _sprite->GetShapeObject()->GetPolygonName())
             MakePolygon(_sprite->GetShapeObject()->GetPolygonName());
         break;
     }
@@ -320,9 +336,16 @@ void Krampus::PhysicsComponent::SyncWithSprite()
 
 void Krampus::PhysicsComponent::Rebuild()
 {
-    if (shapeType == ShapeType::Circle) MakeCircle(debugRadius);
-    else if (shapeType == ShapeType::Rectangle) MakeRectangle(debugSize);
-    else MakePolygon(polygonName);
+    if (capsuleOverride) { MakeCapsule(); return; }
+    switch (bodyShape)
+    {
+    case BodyShape::Box:		MakeRectangle(debugSize); break;
+    case BodyShape::Circle:		MakeCircle(debugRadius); break;
+    case BodyShape::Polygon:	MakePolygon(polygonName); break;
+    case BodyShape::Capsule:	MakeCapsuleShape(debugSize); break;
+    case BodyShape::Segment:	MakeSegment(debugSize.x); break;
+    case BodyShape::Chain:		MakeChain(polygonName); break;
+    }
 }
 
 void Krampus::PhysicsComponent::DestroyShapes()
@@ -330,11 +353,12 @@ void Krampus::PhysicsComponent::DestroyShapes()
     for (const b2ShapeId _shape : shapeIds)
     {
         GetLevel()->GetWorldPhysics().RetireShape(_shape);	// its end events come after the next step: still known as this body's
-        if (b2Shape_IsValid(_shape)) b2DestroyShape(_shape, false);
+        if (!b2Chain_IsValid(chainId) && b2Shape_IsValid(_shape)) b2DestroyShape(_shape, false);
     }
+    if (b2Chain_IsValid(chainId)) b2DestroyChain(chainId);	// its segments with it
+    chainId = b2_nullChainId;
     shapeIds.clear();
     shapeId = b2_nullShapeId;
-    polygonParts.clear();
 }
 
 void Krampus::PhysicsComponent::AddShape(const b2ShapeId _shape)
@@ -349,7 +373,9 @@ void Krampus::PhysicsComponent::AddShape(const b2ShapeId _shape)
 b2ShapeDef Krampus::PhysicsComponent::ShapeDef()
 {
     b2ShapeDef _shape = b2DefaultShapeDef();
-    _shape.density = 1.0f;
+    _shape.density = density;
+    _shape.material = material;
+    _shape.enablePreSolveEvents = oneWay;	// WorldPhysics decides there which contacts of a one-way platform count
     _shape.isSensor = trigger;
     _shape.enableSensorEvents = true;		// triggers see this body (and a trigger sees the others)
     _shape.enableContactEvents = true;
@@ -427,97 +453,6 @@ void Krampus::PhysicsComponent::Hit(const PhysicsContact& _contact)
     if (IsAlive()) onHitCalls.Invoke(this);
 }
 
-void Krampus::PhysicsComponent::MakeCircle(const Float& _radius)
-{
-    if (!b2Body_IsValid(bodyId)) return;
-    DestroyShapes();
-    shapeType = ShapeType::Circle;
-    debugRadius = _radius;
-    builtScale = GetScale();
-    b2Circle _circle = {0};
-    const float _scale = std::max(std::abs(builtScale.x), std::abs(builtScale.y));	// like the sprite's outline
-    _circle.radius = std::max(0.5f, static_cast<float>(_radius) * _scale) / PX_TO_M;
-    b2ShapeDef _shape = ShapeDef();
-    AddShape(b2CreateCircleShape(bodyId, &_shape, &_circle));
-    b2Body_ApplyMassFromShapes(bodyId);
-}
-
-void Krampus::PhysicsComponent::MakeRectangle(const FVector2& _size)
-{
-    if (!b2Body_IsValid(bodyId)) return;
-    DestroyShapes();
-    shapeType = ShapeType::Rectangle;
-    debugSize = _size;
-    builtScale = GetScale();
-    const FVector2 _scaled = FVector2(std::max(1.f, _size.x * std::abs(builtScale.x)), std::max(1.f, _size.y * std::abs(builtScale.y)));
-    b2Polygon _polygon = b2MakeBox(_scaled.x / PX_TO_M / 2.0f, _scaled.y / PX_TO_M / 2.0f);
-    b2ShapeDef _shape = ShapeDef();
-    AddShape(b2CreatePolygonShape(bodyId, &_shape, &_polygon));
-    b2Body_ApplyMassFromShapes(bodyId);
-}
-
-void Krampus::PhysicsComponent::MakePolygon(const std::string& _shapeName)
-{
-    if (!b2Body_IsValid(bodyId)) return;
-    DestroyShapes();
-    shapeType = ShapeType::Polygon;
-    polygonName = _shapeName.empty() ? std::string(ShapeAssets::DEFAULT_NAME) : _shapeName;
-
-    // box2d takes convex polygons of at most B2_MAX_POLYGON_VERTICES points: a concave shape becomes several of them on the body.
-    const Polygon2D& _polygon = ShapeAssets::Get(polygonName);
-    debugSize = _polygon.Bounds().GetSize();
-    builtScale = GetScale();
-    b2ShapeDef _shape = ShapeDef();
-    for (std::vector<FVector2> _part : _polygon.ConvexParts(B2_MAX_POLYGON_VERTICES))
-    {
-        // Scaled like the sprite (a convex piece stays convex, even mirrored by a negative scale).
-        for (FVector2& _point : _part) _point = FVector2(_point.x * builtScale.x, _point.y * builtScale.y);
-        std::vector<b2Vec2> _points;
-        for (const FVector2& _point : _part) _points.push_back(b2Vec2(_point.x / PX_TO_M, _point.y / PX_TO_M));
-        const b2Hull _hull = b2ComputeHull(_points.data(), static_cast<int>(_points.size()));
-        if (_hull.count < 3) continue;	// a sliver too thin for box2d
-        const b2Polygon _box2dPolygon = b2MakePolygon(&_hull, 0.f);
-        AddShape(b2CreatePolygonShape(bodyId, &_shape, &_box2dPolygon));
-        polygonParts.push_back(_part);
-    }
-    if (shapeIds.empty())
-    {
-        LOG_WARNING("PhysicsComponent: the shape \"" + polygonName + "\" gave box2d nothing it can use (too small or flat?): a box is used");
-        MakeRectangle(FVector2(std::max(1.f, static_cast<float>(debugSize.x)), std::max(1.f, static_cast<float>(debugSize.y))));
-        return;
-    }
-    b2Body_ApplyMassFromShapes(bodyId);
-}
-
-void Krampus::PhysicsComponent::SetShapeBox(const FVector2& _size)
-{
-    matchSprite = false;
-    MakeRectangle(_size);
-}
-
-void Krampus::PhysicsComponent::SetShapeCircle(const Float& _radius)
-{
-    matchSprite = false;
-    MakeCircle(_radius);
-}
-
-void Krampus::PhysicsComponent::SetShapePolygon(const std::string& _shapeName)
-{
-    matchSprite = false;
-    MakePolygon(_shapeName);
-}
-
-void Krampus::PhysicsComponent::SetShapeType(const ShapeType& _type)
-{
-    if (_type == shapeType) return;
-    matchSprite = false;
-    const FVector2 _oldSize = shapeType == ShapeType::Circle ? FVector2(debugRadius * 2.f, debugRadius * 2.f) : debugSize;
-    if (_type == ShapeType::Rectangle) MakeRectangle(FVector2(std::max(1.f, _oldSize.x), std::max(1.f, _oldSize.y)));
-    else if (_type == ShapeType::Circle) MakeCircle(std::max(1.f, std::min(_oldSize.x, _oldSize.y) * 0.5f));
-    else MakePolygon(polygonName);
-}
-
-
 bool Krampus::PhysicsComponent::ContainsPoint(const FVector2& _worldPosition) const
 {
     if (!b2Body_IsValid(bodyId)) return false;
@@ -569,31 +504,4 @@ void Krampus::PhysicsComponent::GetFilter(CollisionChannel& _category, Collision
 	_category = static_cast<CollisionChannel>(filter.categoryBits);
 	_mask = static_cast<CollisionChannel>(filter.maskBits);
 	_groupIndex = filter.groupIndex;
-}
-
-void Krampus::PhysicsComponent::DrawDebug()
-{
-#ifdef DEBUG
-	if (!b2Body_IsValid(bodyId)) return;
-	SyncWithSprite();	// the editor does not tick the level: the outline follows the sprite there too
-
-	// The shape where box2d has it (it is what collides), not where the actor is drawn.
-	const b2Vec2 _position = b2Body_GetPosition(bodyId);
-	const FVector2 _center = FVector2(_position.x, _position.y) * PX_TO_M;
-	const Angle _rotation = Angle(b2Rot_GetAngle(b2Body_GetRotation(bodyId)));
-
-	if (shapeType == ShapeType::Circle)
-		Debug::DrawDebugCircle(GetLevel(), _center, debugRadius * std::max(std::abs(builtScale.x), std::abs(builtScale.y)), 20, Color::Cyan());
-	else if (shapeType == ShapeType::Rectangle)
-		Debug::DrawDebugRect(GetLevel(), _center, FVector2(debugSize.x * std::abs(builtScale.x), debugSize.y * std::abs(builtScale.y)), _rotation, Color::Cyan());
-	else
-		for (const std::vector<FVector2>& _part : polygonParts)	// the convex pieces box2d has
-			Debug::DrawDebugPolygon(GetLevel(), Polygon2D::Transform(_part, _center, _rotation), Color::Cyan());
-
-	// Center of mass: a yellow cross in a circle (it moves with SetMassData, and is off the middle for an uneven polygon).
-	const FVector2 _mass = GetWorldCenterOfMass();
-	Debug::DrawDebugCircle(GetLevel(), _mass, 6.f, 16, Color::Yellow());
-	Debug::DrawDebugSegment(GetLevel(), _mass - FVector2(9.f, 0.f), _mass + FVector2(9.f, 0.f), Color::Yellow());
-	Debug::DrawDebugSegment(GetLevel(), _mass - FVector2(0.f, 9.f), _mass + FVector2(0.f, 9.f), Color::Yellow());
-#endif
 }

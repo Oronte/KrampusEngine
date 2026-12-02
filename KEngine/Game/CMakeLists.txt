@@ -19,7 +19,11 @@ add_library(Game OBJECT ${GAME_HEADERS} ${GAME_SOURCES} ${GAME_SCRIPT_HEADERS} $
 target_include_directories(Game PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/Source
     ${SCRIPTS_DIR}
+    ${KRAMPUS_PLUGIN_INCLUDE_DIRS}    # scripts can use the classes of the plugins that are on (KEngine/CMake/Plugins.cmake)
 )
+foreach(PLUGIN IN LISTS KRAMPUS_PLUGINS)
+    target_compile_definitions(Game PUBLIC KRAMPUS_WITH_PLUGIN_${PLUGIN}=1)
+endforeach()
 
 target_link_libraries(Game PUBLIC Engine)
 

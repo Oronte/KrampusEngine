@@ -6,6 +6,7 @@
 #   -D LAUNCHER=<KrampusLauncher.exe>
 #   -D VC_ROOT=<Visual Studio's VC folder>
 #   -D DEFAULT_ROOT=<.../Package>         where the folder goes when Settings > Ship > packageFolder is empty
+#   -D PLUGINS=<A,B>                      the plugins compiled in the game: their Content goes in the pak (may be empty)
 #
 # Settings/EngineSettings.cfg, section [ShipSettings], says the rest: gameName (names the folder and the exes), icon
 # (a picture of Content/Textures) and packageFolder (where to write). The result, like the packaged build of an Unreal game, is a
@@ -170,8 +171,9 @@ if(EXISTS "${STEAM_DLL}")
     message(STATUS "Package: steam_api64.dll")
 endif()
 
+# PLUGINS = the plugins compiled in the game ("A,B", KEngine/CMake/Plugins.cmake): their Content goes in the pak too.
 execute_process(
-    COMMAND "${PACK_TOOL}" "${SOURCE_DIR}" "${OUT_DIR}/Content/${GAME_NAME}.pak"
+    COMMAND "${PACK_TOOL}" "${SOURCE_DIR}" "${OUT_DIR}/Content/${GAME_NAME}.pak" "--plugins=${PLUGINS}"
     RESULT_VARIABLE PACK_RESULT
     OUTPUT_VARIABLE PACK_OUTPUT
     ERROR_VARIABLE PACK_ERROR

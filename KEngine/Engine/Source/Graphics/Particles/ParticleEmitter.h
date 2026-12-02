@@ -1,6 +1,7 @@
 #pragma once
 #include "Utilities/Math/Vector2D.h"
 #include "Utilities/Debug/Color.h"
+#include "Curves/CurveAssets.h"
 #include <SFML/Graphics/Vertex.hpp>
 #include <SFML/Graphics/Rect.hpp>
 #include <cstdint>
@@ -58,6 +59,7 @@ namespace Krampus
 		bool		looping			= true;
 		float		duration		= 1.f;		// one cycle: a burst at its start, then 'rate' particles per second during it
 		float		rate			= 60.f;		// particles per second
+		CurveFloat	rateOverCycle;				// optional: times 'rate' along one cycle (curve time 0 to 1); none: always 1
 		int			burst			= 0;		// particles at once at the start of each cycle
 		int			maxParticles	= 400;		// size of the pool, taken once: a full pool emits nothing more (no memory taken while playing)
 		bool		worldSpace		= true;		// true: particles stay where they were born when the actor moves; false: they follow it
@@ -85,6 +87,8 @@ namespace Krampus
 		float		spinMax			= 0.f;
 		Color		colorStart		= Color(255, 190, 60, 230);
 		Color		colorEnd		= Color(255, 40, 10, 0);
+		CurveFloat			sizeOverLife;		// optional: along the life (curve time 0 to 1), 0 = sizeStart, 1 = sizeEnd; none: straight from one to the other
+		CurveLinearColor	colorOverLife;		// optional: the color along the life (curve time 0 to 1), replaces colorStart and colorEnd
 
 		// ---- During their life
 		FVector2	gravity			= FVector2(0.f, -60.f);	// pixels per second per second

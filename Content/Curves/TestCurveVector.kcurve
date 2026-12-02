@@ -1,0 +1,15 @@
+# KrampusEngine curve (Vector), made in the Curve Editor (Tools > Curve Editor).
+# key = time, value, interpolation (Constant Linear Cubic), tangents (Auto User Break), arrive slope, leave slope
+type = Vector
+channel = X
+pre = Constant
+post = Constant
+key = 0, 0, Cubic, Auto, 0, 0
+key = 0.2, 0.7, Cubic, User, -3.0712044, -3.0712044
+key = 1, 1, Cubic, Auto, 0, 0
+channel = Y
+pre = Constant
+post = Constant
+key = 0, 0, Cubic, Auto, 0, 0
+key = 0.7, 0.2, Cubic, User, 1.8822458, 1.8822458
+key = 1, 1, Cubic, Auto, 0, 0

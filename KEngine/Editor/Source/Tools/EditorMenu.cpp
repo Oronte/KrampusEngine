@@ -1,4 +1,6 @@
 #include "EditorContext.h"
+#include "EditorSettings.h"
+#include "EditorPlugin.h"
 #include "EditorWidgets.h"
 #include "Scene/Scene.h"
 #include "Managers/LevelManager.h"
@@ -119,7 +121,16 @@ void Krampus::OpenScene(EditorContext& _context, const std::filesystem::path& _p
 	_context.sceneChanges = _context.savedChanges = 0;
 	LOG(VerbosityType::Log, _path.empty() ? std::string("Editor: new scene") : "Editor: opening scene " + _path.generic_string());
 	// The level is swapped at the start of the next frame, so this is safe to call from a panel.
-	_context.engine->GetLevelManager()->SetLevel<SceneLevel>()->SetScenePath(_path);
+	SceneLevel* _level = _context.engine->GetLevelManager()->SetLevel<SceneLevel>();
+	_level->SetScenePath(_path);
+	if (_path.empty() && _context.settings && !_context.settings->newSceneTemplate.empty())	// a new scene starts as a copy of the template
+	{
+		const std::filesystem::path _template = Scene::Resolve(_context.settings->newSceneTemplate);
+		if (std::filesystem::exists(_template))
+			_level->SetTemplatePath(_template);
+		else
+			LOG_WARNING("Editor: new scene template '" + _context.settings->newSceneTemplate + "' not found in Content/Scenes (Settings > Editor): empty scene");
+	}
 	_context.scenePath = _path;
 	_context.selected = nullptr;
 	_context.selectedWidget = nullptr;
@@ -246,8 +257,14 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 				OpenAnimationGraph();
 			if (ImGui::MenuItem("Shape Editor"))
 				OpenShapeEditor();
+			if (ImGui::MenuItem("Curve Editor"))
+				OpenCurveEditor();
+			EditorUI::Tooltip("Float curves of Content/Curves (like Unreal's UCurveFloat): read by scripts through a CurveFloat property.");
 			if (ImGui::MenuItem("Shader Editor"))
 				OpenShaderEditor();
+			if (ImGui::MenuItem("Plugins"))
+				OpenPluginsWindow();
+			DrawEditorPluginMenus(_context);	// items of the plugins' editor code (Plugins/<Name>/Source/Editor)
 			ImGui::Separator();
 			ImGui::MenuItem("Show Navigation", Shortcuts::Text("Show Navigation").c_str(), &NavigationSystem::showNavigation);
 			ImGui::EndMenu();
@@ -331,7 +348,7 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 	}
 	ImGui::PopStyleColor();
 
-	if (Shortcuts::Pressed("Save Scene"))
+	if (Shortcuts::Pressed("Save Scene") && !CurveEditorFocused())	// in the Curve Editor it saves the curve
 	{
 		if (_context.playing) LOG_WARNING("Editor: stop Play before saving the scene");
 		else if (_context.scenePath.empty()) _openSaveAs = true;

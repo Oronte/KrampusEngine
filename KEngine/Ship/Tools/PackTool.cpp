@@ -1,5 +1,6 @@
-// PackTool <project root> <output.pak>
-//     Writes <output.pak>: the files of <project root>/Content in one file that the game mounts at start (see KEngine/Engine/Source/Core/AssetPack.h).
+// PackTool <project root> <output.pak> [--plugins=A,B]
+//     Writes <output.pak>: the files of <project root>/Content in one file that the game mounts at start (see KEngine/Engine/Source/Core/AssetPack.h),
+//     with the Content of the plugins named (Plugins/<Name>/Content, packed as Content/<Folder>/_plugin_<Name>/...).
 // PackTool --icon <picture> <exe> [<exe>...]
 //     Puts an icon in the exes (what the Explorer, the taskbar and the shortcuts show). The picture is a .ico (used as it is) or a
 //     .png / .jpg / .bmp / .tga (made square, then stored at 256, 64, 48, 32, 24 and 16 pixels).
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -237,12 +239,22 @@ int main(int _argc, char** _argv)
 
 	if (_argc < 3)
 	{
-		std::cerr << "usage: PackTool <project root> <output.pak>   or   PackTool --icon <picture> <exe> [<exe>...]" << std::endl;
+		std::cerr << "usage: PackTool <project root> <output.pak> [--plugins=A,B]   or   PackTool --icon <picture> <exe> [<exe>...]" << std::endl;
 		return 2;
 	}
 
+	std::vector<std::string> _plugins;
+	for (int _i = 3; _i < _argc; ++_i)
+	{
+		const std::string _argument = _argv[_i];
+		if (_argument.rfind("--plugins=", 0) != 0) continue;
+		std::stringstream _list(_argument.substr(std::strlen("--plugins=")));
+		for (std::string _name; std::getline(_list, _name, ',');)
+			if (!_name.empty()) _plugins.push_back(_name);
+	}
+
 	std::string _report;
-	if (!Krampus::AssetPack::BuildPak(_argv[1], _argv[2], _report))
+	if (!Krampus::AssetPack::BuildPak(_argv[1], _argv[2], _report, _plugins))
 	{
 		std::cerr << "PackTool error: " << _report << std::endl;
 		return 1;

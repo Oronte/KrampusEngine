@@ -295,7 +295,8 @@ bool ParticleEmitter::Update(float _deltaTime, const FVector2& _position, const 
 			_count += std::max(0, _s.burst);
 			burstPending = false;
 		}
-		emitCarry += std::max(0.f, _s.rate) * _deltaTime;
+		const float _rateScale = _s.rateOverCycle.name.empty() ? 1.f : _s.rateOverCycle.GetFloatValue(cycleTime / std::max(0.01f, _s.duration));
+		emitCarry += std::max(0.f, _s.rate * _rateScale) * _deltaTime;
 		const int _fromRate = static_cast<int>(emitCarry);
 		emitCarry -= static_cast<float>(_fromRate);
 		_count += _fromRate;
@@ -325,7 +326,9 @@ bool ParticleEmitter::Update(float _deltaTime, const FVector2& _position, const 
 	// ---- Live. One pass: age, move, and swap the dead ones out (the order of particles does not matter).
 	const float _keep = std::max(0.f, 1.f - _s.drag * _deltaTime);
 	const sf::Vector2f _gravity(_s.gravity.x * _deltaTime, _s.gravity.y * _deltaTime);
-	const float _biggest = std::max(_s.sizeStart, _s.sizeEnd) * 0.5f;
+	float _biggest = std::max(_s.sizeStart, _s.sizeEnd) * 0.5f;
+	if (float _low = 0.f, _high = 0.f; !_s.sizeOverLife.name.empty() && _s.sizeOverLife.GetCurve().GetValueRange(_low, _high))
+		_biggest = std::max({ _biggest, std::abs(_s.sizeStart + (_s.sizeEnd - _s.sizeStart) * _low) * 0.5f, std::abs(_s.sizeStart + (_s.sizeEnd - _s.sizeStart) * _high) * 0.5f });
 	float _minX = 1e30f, _minY = 1e30f, _maxX = -1e30f, _maxY = -1e30f, _maxSpeed = 0.f;
 
 	std::size_t _i = 0;
@@ -374,6 +377,10 @@ std::size_t ParticleEmitter::BuildVertices(std::vector<sf::Vertex>& _out, const 
 	const ParticleSettings& _s = settings;
 	const Color& _c0 = _s.colorStart;
 	const Color& _c1 = _s.colorEnd;
+	// The curves are found once (not once per particle): null when none is set.
+	const RichCurve* _sizeCurve = _s.sizeOverLife.name.empty() ? nullptr : &_s.sizeOverLife.GetCurve();
+	const CurveAsset* _colorCurve = _s.colorOverLife.name.empty() ? nullptr : &CurveAssets::Get(_s.colorOverLife.name);
+	const auto _byte = [](const float _value) { return static_cast<std::uint8_t>(std::clamp(_value, 0.f, 1.f) * 255.f + 0.5f); };
 	const sf::Vector2f _uv0(0.f, 0.f), _uv1(_textureSize.x, 0.f), _uv2(_textureSize.x, _textureSize.y), _uv3(0.f, _textureSize.y);
 
 	sf::Vertex* _v = _out.data();
@@ -381,8 +388,11 @@ std::size_t ParticleEmitter::BuildVertices(std::vector<sf::Vertex>& _out, const 
 	{
 		const Particle& _p = particles[_i];
 		const float _t = _p.age * _p.inverseLife;
-		const float _half = (_s.sizeStart + (_s.sizeEnd - _s.sizeStart) * _t) * _p.scale * 0.5f;
-		const sf::Color _color(Mix(_c0.r, _c1.r, _t), Mix(_c0.g, _c1.g, _t), Mix(_c0.b, _c1.b, _t), Mix(_c0.a, _c1.a, _t));
+		const float _sizeT = _sizeCurve ? _sizeCurve->Eval(_t) : _t;
+		const float _half = (_s.sizeStart + (_s.sizeEnd - _s.sizeStart) * _sizeT) * _p.scale * 0.5f;
+		const sf::Color _color = _colorCurve
+			? sf::Color(_byte(_colorCurve->Eval(0, _t)), _byte(_colorCurve->Eval(1, _t)), _byte(_colorCurve->Eval(2, _t)), _byte(_colorCurve->Eval(3, _t, 1.f)))
+			: sf::Color(Mix(_c0.r, _c1.r, _t), Mix(_c0.g, _c1.g, _t), Mix(_c0.b, _c1.b, _t), Mix(_c0.a, _c1.a, _t));
 
 		// Two axes of the quad: along the speed when stretched, else turned by the particle's rotation.
 		float _ax, _ay, _bx, _by;

@@ -198,6 +198,11 @@ namespace Krampus::EngineClassHelpers
 		_info.SetLastPropertyVisible<M>([_topDown](M& _c) { return _topDown(_c) && _c.rotateToMovement; });
 		_info.AddProperty<M, bool>("driveAnimation", &M::driveAnimation);
 		_info.AddProperty<M, float>("maxSimulationTimeStep", &M::maxSimulationTimeStep, 0.004f, 0.1f);
+		_info.AddProperty<M, bool>("enablePhysicsInteraction", &M::enablePhysicsInteraction);
+		_info.AddProperty<M, float>("mass", &M::mass, 1.f, 10000.f);
+		_info.SetLastPropertyVisible<M>([](M& _c) { return _c.enablePhysicsInteraction; });
+		_info.AddProperty<M, float>("maxPushForce", &M::maxPushForce, 0.f, 100000.f);
+		_info.SetLastPropertyVisible<M>([](M& _c) { return _c.enablePhysicsInteraction; });
 
 		// State (read only, while playing)
 		_info.AddAccessor<M, int>("movementMode", [](M& _c) { return static_cast<int>(_c.GetMovementMode()); }, [](M&, const int&) {}, 0.f, 0.f, true);
@@ -288,6 +293,8 @@ namespace Krampus::EngineClassHelpers
 		_addFloat("maxRPM", &V::maxRPM, 500.f, 25000.f);
 		_addFloat("idleRPM", &V::idleRPM, 0.f, 5000.f);
 		_info.AddProperty<V, std::string>("torqueCurve", &V::torqueCurve);
+		_info.SetLastPropertyVisible<V>([](V& _c) { return _c.engineTorqueCurve.name.empty(); });
+		_info.AddProperty<V, CurveFloat>("engineTorqueCurve", &V::engineTorqueCurve);
 		_addFloat("engineBrakeTorque", &V::engineBrakeTorque, 0.f, 2000.f);
 		_addFloat("engineRevUpRate", &V::engineRevUpRate, 0.f, 100000.f);
 		_addFloat("engineRevDownRate", &V::engineRevDownRate, 0.f, 100000.f);
@@ -320,8 +327,11 @@ namespace Krampus::EngineClassHelpers
 		for (const auto& [_name, _member, _min, _max] : _steerFloats)
 		{
 			_addFloat(_name, _member, _min, _max);
-			_info.SetLastPropertyVisible<V>(_topDown);
+			const bool _replaced = _member == &V::highSpeedSteerFactor || _member == &V::highSpeedSteerSpeed;	// by steerAngleBySpeed
+			_info.SetLastPropertyVisible<V>([_topDown, _replaced](V& _c) { return _topDown(_c) && (!_replaced || _c.steerAngleBySpeed.name.empty()); });
 		}
+		_info.AddProperty<V, CurveFloat>("steerAngleBySpeed", &V::steerAngleBySpeed);
+		_info.SetLastPropertyVisible<V>(_topDown);
 
 		// Brakes
 		_addFloat("brakeTorque", &V::brakeTorque, 0.f, 20000.f);

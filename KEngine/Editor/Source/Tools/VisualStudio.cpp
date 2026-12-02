@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "PluginFiles.h"
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -171,14 +172,14 @@ namespace
 
 void Krampus::RefreshSolution(const bool& _force)
 {
-	if (FindSolution().empty() || (!_force && !SolutionMissesScripts())) return;
+	if (FindSolution().empty() || (!_force && !SolutionMissesScripts() && !PluginFiles::SolutionOutOfDate())) return;
 	Regenerate(false);
 }
 
 void Krampus::OpenSolution(const std::filesystem::path& _file)
 {
-	// Make the solution, or add the scripts that were created after it was generated.
-	if (FindSolution().empty() || SolutionMissesScripts())
+	// Make the solution, or add the scripts (and plugins) that were created after it was generated.
+	if (FindSolution().empty() || SolutionMissesScripts() || PluginFiles::SolutionOutOfDate())
 		Regenerate(true);
 
 	const std::filesystem::path _solution = FindSolution();
@@ -219,7 +220,8 @@ void Krampus::OpenSolution(const std::filesystem::path& _file)
 void Krampus::PrepareSolutionForBuild()
 {
 	// A build that finds new scripts regenerates the projects in the middle of itself and leaves them out that time:
-	// CMake must run first, so that the very first build after a script was added already compiles it.
-	if (FindSolution().empty() || SolutionMissesScripts())
+	// CMake must run first, so that the very first build after a script was added already compiles it. Same for a plugin turned
+	// on or off (the .kproject), or a file added to a plugin.
+	if (FindSolution().empty() || SolutionMissesScripts() || PluginFiles::SolutionOutOfDate())
 		Regenerate(true);
 }

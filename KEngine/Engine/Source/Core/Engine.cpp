@@ -1,5 +1,6 @@
 #include "Engine.h"
 #include "Core/AssetPack.h"
+#include "Plugins/PluginManager.h"
 #include "Managers/InputManager.h"
 #include "Network/NetworkManager.h"
 #include "Managers/LevelManager.h"
@@ -92,12 +93,14 @@ Engine::Engine(sf::RenderWindow* _hostWindow)
 #endif
 
 	handle = inputManager->WindowClose.AddListener(this, &Engine::QuitGame);
+	PluginManager::Startup(*this);	// last: a plugin module may use the window, the settings and the layers
 
 	LOG_MSG("Engine: ready (window " + std::to_string(window.GetSize().x) + "x" + std::to_string(window.GetSize().y) + (_hostWindow ? ", hosted by the editor" : ", own window") + ")");
 }
 
 Engine::~Engine()
 {
+	PluginManager::Shutdown(*this);	// Stop() already did it on a normal exit
 	levelManager.reset();	// in this order: the level goes first, the input last
 	network.reset();
 	inputManager.reset();
@@ -193,6 +196,7 @@ void Engine::Stop()
 {
 	LOG_MSG("Engine: stopping");
 	onEngineStop.Broadcast();
+	PluginManager::Shutdown(*this);
 	layerStack.Clear();
 
 	if (Level* _level = levelManager->GetCurrentLevel())

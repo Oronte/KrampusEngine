@@ -2,6 +2,7 @@
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
 #include "Core/AssetPack.h"
+#include "Plugins/PluginManager.h"
 #include "Reflection/Reflection.h"
 #include "Graphics/Resources/Animation.h"
 #include "UI/Widgets/Widget.h"
@@ -15,6 +16,7 @@
 #include "Components/GameplayTagComponent.h"
 #include <imgui.h>
 #include "InspectorInternal.h"
+#include "CurveEditorInternal.h"
 
 using namespace Krampus;
 using namespace Krampus::InspectorInternal;
@@ -56,10 +58,10 @@ namespace Krampus::InspectorInternal
 		if (!_refresh) return _list;
 
 		_list.clear();
-		// The game's files (Content/<Folder>), then the engine's (KEngine/Content/<Folder>), named "_internal/<file>".
-		const std::pair<std::filesystem::path, std::string> _roots[] = {
-			{ CONTENT_DIRECTORY / FolderOf(_kind), "" },
-			{ std::filesystem::path(AssetPack::ENGINE_CONTENT) / FolderOf(_kind), "_internal/" } };
+		// The game's files (Content/<Folder>), then the engine's (KEngine/Content/<Folder>), named "_internal/<file>", and the
+		// plugins' (Plugins/<Name>/Content/<Folder>), named "_plugin_<Name>/<file>".
+		std::vector<ContentRoot> _roots = { { CONTENT_DIRECTORY / FolderOf(_kind), "" } };
+		for (ContentRoot& _root : PluginManager::ExtraContentRoots(FolderOf(_kind))) _roots.push_back(std::move(_root));
 		std::error_code _error;
 		for (const auto& [_root, _prefix] : _roots)
 			for (const auto& _entry : std::filesystem::recursive_directory_iterator(_root, _error))
@@ -289,6 +291,59 @@ namespace Krampus::InspectorInternal
 		return _changed;
 	}
 
+	// A drop-down list of the curves of Content/Curves with their picture, and a button to edit the chosen one in the Curve Editor.
+	bool DrawCurvePicker(const char* _label, std::string& _curve, const CurveType _type)
+	{
+		bool _changed = false;
+		const float _frame = ImGui::GetFrameHeight();
+		ImGui::PushID(_label);
+
+		const ImVec2 _previewAt = ImGui::GetCursorScreenPos();
+		ImGui::Dummy(ImVec2(_frame * 1.6f, _frame));
+		CurveEditor::DrawPreview(ImGui::GetWindowDrawList(), _previewAt, ImVec2(_previewAt.x + _frame * 1.6f, _previewAt.y + _frame), _curve);
+		ImGui::SameLine();
+
+		ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - _frame * 1.6f - ImGui::GetStyle().ItemSpacing.x - 46.f);
+		if (ImGui::BeginCombo("##curve", _curve.empty() ? "(none)" : _curve.c_str(), ImGuiComboFlags_HeightLarge))
+		{
+			if (ImGui::Selectable("(none)", _curve.empty()) && !_curve.empty())
+			{
+				_curve.clear();
+				_changed = true;
+			}
+			const std::vector<std::string> _names = CurveAssets::List();
+			for (const std::string& _name : _names)
+			{
+				if (CurveAssets::Get(_name).type != _type) continue;	// only the curves of the type of the property
+				const ImVec2 _at = ImGui::GetCursorScreenPos();
+				if (ImGui::Selectable(("##" + _name).c_str(), _name == _curve, 0, ImVec2(0.f, 26.f)))
+				{
+					_curve = _name;
+					_changed = true;
+				}
+				CurveEditor::DrawPreview(ImGui::GetWindowDrawList(), _at, ImVec2(_at.x + 46.f, _at.y + 26.f), _name);
+				ImGui::SameLine(56.f);
+				ImGui::TextUnformatted(_name.c_str());
+			}
+			if (std::none_of(_names.begin(), _names.end(), [_type](const std::string& _name) { return CurveAssets::Get(_name).type == _type; }))
+				ImGui::TextDisabled("No %s curve: Tools > Curve Editor", CurveAsset::NameOf(_type));
+			ImGui::EndCombo();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Edit", ImVec2(42.f, 0.f))) OpenCurveEditor(_curve);
+		ImGui::SetItemTooltip("Opens this curve in the Curve Editor (Tools > Curve Editor), where curves are also made");
+		ImGui::SameLine();
+		ImGui::TextUnformatted(_label);
+
+		if (!_curve.empty() && !CurveAssets::Exists(_curve))
+			ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "No curve \"%s\" in Content/Curves: it gives 0", _curve.c_str());
+		else if (!_curve.empty() && CurveAssets::Get(_curve).type != _type)
+			ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "\"%s\" is a %s curve, this property wants a %s one", _curve.c_str(),
+				CurveAsset::NameOf(CurveAssets::Get(_curve).type), CurveAsset::NameOf(_type));
+		ImGui::PopID();
+		return _changed;
+	}
+
 	// A drop-down list of the scenes. A name that matches no file is shown in red: the game would start on an empty level.
 	bool DrawScenePicker(const char* _label, std::string& _scene)
 	{
@@ -298,6 +353,11 @@ namespace Krampus::InspectorInternal
 
 		if (ImGui::BeginCombo(_label, _scene.empty() ? "(none)" : _scene.c_str()))
 		{
+			if (ImGui::Selectable("(none)", _scene.empty()))
+			{
+				_scene.clear();
+				_changed = true;
+			}
 			for (const std::string& _name : _names)
 			{
 				if (ImGui::Selectable(_name.c_str(), _name == _scene))
@@ -309,7 +369,7 @@ namespace Krampus::InspectorInternal
 			if (_names.empty()) ImGui::TextDisabled("No scene in Content/Scenes");
 			ImGui::EndCombo();
 		}
-		if (!_exists)
+		if (!_exists && !_scene.empty())
 			ImGui::TextColored(ImVec4(1.f, 0.45f, 0.3f, 1.f), "No scene named \"%s\" in Content/Scenes", _scene.c_str());
 		return _changed;
 	}

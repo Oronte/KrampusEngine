@@ -55,6 +55,7 @@ namespace Krampus
 			: window(_engine->GetWindowRef())
 		{
 			context.engine = _engine;
+			context.settings = &editorSettings;
 		}
 
 		void OnAttach() override;
