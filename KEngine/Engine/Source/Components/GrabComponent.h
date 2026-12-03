@@ -30,10 +30,13 @@ namespace Krampus
 		void Tick(const Float& _deltaTime) override;
 		void Deconstruct() override;
 
-		/// <summary>Grabs the dynamic body under a point of the world (pixels), not this actor's. False: nothing there.</summary>
+		/// <summary>Grabs the dynamic body under a point of the world (pixels), not this actor's, or the nearest ball of a soft body
+		/// or piece of a rope within 24 pixels. False: nothing there.</summary>
 		bool GrabAt(const FVector2& _worldPoint);
 		/// <summary>Grabs this body by this point of the world (pixels). Releases what was grabbed before.</summary>
 		bool Grab(PhysicsComponent* _body, const FVector2& _worldPoint);
+		/// <summary>Grabs any dynamic box2d body (a ball of a SoftBodyComponent...) by this point of the world (pixels).</summary>
+		bool GrabBody(const b2BodyId& _body, const FVector2& _worldPoint);
 		bool GrabUnderMouse();
 		bool GrabAtTarget();	// under the target point (the mouse, or this actor's position + targetOffset)
 		void Release();
@@ -45,6 +48,8 @@ namespace Krampus
 		FVector2 GetMouseWorldPosition() const;
 
 	private:
+		static constexpr float RawReach = 24.f;	// pixels: how far GrabAt looks for a body that is not a PhysicsComponent
+
 		b2JointId	jointId		= b2_nullJointId;
 		bool		grabbing	= false;	// to tell onRelease when box2d destroyed the joint with the body
 

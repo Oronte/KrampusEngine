@@ -368,6 +368,8 @@ namespace Krampus::EngineClassHelpers
 		_all.insert(_all.end(), _movement.begin(), _movement.end());
 		const std::span<const Tooltip> _joints = JointTooltips();
 		_all.insert(_all.end(), _joints.begin(), _joints.end());
+		const std::span<const Tooltip> _forces = ForceTooltips();
+		_all.insert(_all.end(), _forces.begin(), _forces.end());
 		for (const Tooltip& _tooltip : _all)
 		{
 			if (std::string(_tooltip.classes) == "*") continue;

@@ -14,6 +14,10 @@
 #include "Components/PhysicsComponent.h"
 #include "Components/JointComponents.h"
 #include "Components/GrabComponent.h"
+#include "Components/RopeComponent.h"
+#include "Components/ForceFieldComponent.h"
+#include "Components/RadialImpulseComponent.h"
+#include "Components/SoftBodyComponent.h"
 #include "Components/ProjectileMovementComponent.h"
 #include "Components/PlayerMovementComponent.h"
 #include "Components/VehicleMovementComponent.h"
@@ -336,6 +340,7 @@ namespace Krampus::EngineClassHelpers
 	void RegisterComponentClasses();
 	void RegisterMovementClasses();
 	void RegisterJointClasses();	// EngineClassesJoints.cpp
+	void RegisterForceClasses();	// EngineClassesForces.cpp
 	void RegisterTooltips();	// last: the help of every property (EngineClassesTooltips.cpp)
 
 	/// <summary>One tooltip: { "Class|Class2", "property", "text" } ("*" = generic). See EngineClassesTooltips.cpp.</summary>
@@ -347,6 +352,7 @@ namespace Krampus::EngineClassHelpers
 	};
 	std::span<const TooltipEntry> MovementTooltips();	// EngineClassesTooltipsMovement.cpp
 	std::span<const TooltipEntry> JointTooltips();		// EngineClassesJoints.cpp
+	std::span<const TooltipEntry> ForceTooltips();		// EngineClassesForces.cpp
 	void RegisterEffectClasses();
 	void RegisterWidgetClasses();
 	void RegisterFunctionClasses();

@@ -44,14 +44,32 @@ bool Krampus::GrabComponent::GrabAt(const FVector2& _worldPoint)
 	for (PhysicsComponent* _body : GetLevel()->GetWorldPhysics().OverlapCircle(_worldPoint, 1.f))
 		if (_body->GetOwner() != GetOwner() && _body->GetBodyType() == static_cast<int>(b2_dynamicBody) && _body->ContainsPoint(_worldPoint))
 			return Grab(_body, _worldPoint);
-	return false;
+
+	// Not a PhysicsComponent (a ball of a soft body, a piece of a rope): the nearest one within RawReach pixels.
+	struct Nearest { b2Vec2 point; b2BodyId body = b2_nullBodyId; float distance = RawReach / PX_TO_M; } _nearest;
+	_nearest.point = b2Vec2(_worldPoint.x / PX_TO_M, _worldPoint.y / PX_TO_M);
+	const b2AABB _box{ b2Vec2(_nearest.point.x - _nearest.distance, _nearest.point.y - _nearest.distance), b2Vec2(_nearest.point.x + _nearest.distance, _nearest.point.y + _nearest.distance) };
+	b2World_OverlapAABB(GetLevel()->GetWorldPhysics().GetPhysicsWorldID(), _box, b2DefaultQueryFilter(), [](b2ShapeId _shape, void* _context)
+		{
+			Nearest& _found = *static_cast<Nearest*>(_context);
+			const b2BodyId _body = b2Shape_GetBody(_shape);
+			if (b2Body_GetType(_body) != b2_dynamicBody || b2Body_GetUserData(_body) || b2Shape_IsSensor(_shape)) return true;
+			const float _distance = b2Distance(b2Shape_GetClosestPoint(_shape, _found.point), _found.point);
+			if (_distance < _found.distance) { _found.distance = _distance; _found.body = _body; }
+			return true;
+		}, &_nearest);
+	return b2Body_IsValid(_nearest.body) && GrabBody(_nearest.body, _worldPoint);
 }
 
 bool Krampus::GrabComponent::Grab(PhysicsComponent* _body, const FVector2& _worldPoint)
 {
+	return _body && GrabBody(_body->GetBodyId(), _worldPoint);
+}
+
+bool Krampus::GrabComponent::GrabBody(const b2BodyId& _bodyId, const FVector2& _worldPoint)
+{
 	Release();
-	if (!_body || !b2Body_IsValid(_body->GetBodyId())) return false;
-	const b2BodyId _bodyId = _body->GetBodyId();
+	if (!b2Body_IsValid(_bodyId)) return false;
 	b2MouseJointDef _def = b2DefaultMouseJointDef();
 	_def.bodyIdA = GetLevel()->GetWorldPhysics().GetGroundBody();
 	_def.bodyIdB = _bodyId;
