@@ -170,9 +170,7 @@ namespace Krampus
 		FVector2 InitialVelocity() const;			// from velocity / initialSpeed / the rotation of the actor
 		FVector2 Constrain(const FVector2& _vector) const;
 		FVector2 Gravity() const;
-		CollisionChannel Channels() const;
 		Float SimulationTimeStep(const Float& _remaining, const int& _iterations) const;
-		void PrepareBody();							// dynamic -> kinematic
 		void UpdateFluid();
 		void UpdateHomingTarget();
 		void FaceVelocity();
@@ -180,7 +178,7 @@ namespace Krampus
 		bool			started			= false;	// BeginPlay, the first Tick (a component added while playing gets no BeginPlay) or SetVelocity
 		void StartSimulation();						// with the velocity it has
 		void AutoStart();							// once: Activate when autoActivate
-		RaycastHitInfo Sweep(const FVector2& _start, const FVector2& _delta, Float& _fraction) const;	// what the move _delta from _start hits first
+		class MovementBody Body() const;			// the swept shape and what it hits
 		bool Depenetrate(const FVector2& _delta, RaycastHitInfo& _hit);	// pushes it out of what it is inside of; true: it moves into it (a hit)
 		bool HandleHit(const RaycastHitInfo& _hit, const FVector2& _acceleration, const Float& _timeStep);	// false: stopped
 		FVector2 BounceVelocity(const FVector2& _velocity, const FVector2& _normal) const;

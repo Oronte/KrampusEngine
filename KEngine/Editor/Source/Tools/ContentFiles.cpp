@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "EditorBuild.h"
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
 #include "Shortcuts.h"

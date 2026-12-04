@@ -1,8 +1,8 @@
 #include "VehicleMovementComponent.h"
+#include "MovementBody.h"
 #include "Actors/Actor.h"
 #include "Actors/EmptyActor.h"
 #include "Components/AnimationComponentSM.h"
-#include "Components/NetworkSyncComponent.h"
 #include "Components/PhysicsComponent.h"
 #include "Components/SpriteComponent.h"
 #include "Core/Engine.h"
@@ -176,12 +176,6 @@ void VehicleMovementComponent::BuildWheels()
 		wheels[_i].angularVelocity = _old[_i].angularVelocity;
 		wheels[_i].spinAngle = _old[_i].spinAngle;
 	}
-}
-
-bool VehicleMovementComponent::IsRemote()
-{
-	NetworkSyncComponent* _sync = GetOwner()->GetComponent<NetworkSyncComponent>();
-	return _sync && !_sync->IsLocalOwner();
 }
 
 PhysicsComponent* VehicleMovementComponent::Chassis() const
@@ -380,7 +374,7 @@ void VehicleMovementComponent::Tick(const Float& _deltaTime)
 		BuildWheels();
 	if (visualsPending) SpawnWheelVisuals();
 
-	if (!vehicleEnabled || IsRemote() || _deltaTime <= 0.f)
+	if (!vehicleEnabled || MovementBody::IsRemote(GetOwner()) || _deltaTime <= 0.f)
 	{
 		appliedThrottle = appliedBrake = leanInput = 0.f;
 		appliedHandbrake = vehicleEnabled ? 0.f : 1.f;

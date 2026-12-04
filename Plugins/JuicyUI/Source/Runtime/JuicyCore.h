@@ -14,8 +14,7 @@
 private: \
 	static void _KDeclare_##Name(::Krampus::ClassInfo& _info) \
 	{ \
-		_info.AddProperty<ThisClass, Int>(#Name, &ThisClass::Name, 0.f, 0.f, false); \
-		_info.SetLastPropertyType(::Krampus::PropertyType::Enum, { __VA_ARGS__ }); \
+		_info.AddProperty<ThisClass, Int>(#Name, &ThisClass::Name, 0.f, 0.f, false).Type(::Krampus::PropertyType::Enum, { __VA_ARGS__ }); \
 	} \
 	static inline ::Krampus::PropertyRegistrar _KPropertyRegistrar_##Name{ KClassName, &_KDeclare_##Name }; \
 public: \

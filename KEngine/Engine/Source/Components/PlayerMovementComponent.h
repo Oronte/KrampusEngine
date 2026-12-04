@@ -1,5 +1,6 @@
 #pragma once
 #include "Component.h"
+#include "DrivenBody.h"
 #include "GameplayTags/GameplayTag.h"
 #include "Reflection/EventList.h"
 #include "Utilities/Math/Physics.h"
@@ -220,16 +221,15 @@ namespace Krampus
 		FVector2		platformVelocity;
 
 		// Physics objects (PlayerMovementInteraction.cpp)
+		DrivenBody		drivenBody;						// the PhysicsComponent, moved to follow the actor
 		float			stepTime			= 0.f;		// of the simulation step running (pushes are impulses)
 		float			pushBudget			= 0.f;		// N.s the player can still push with in this step (maxPushForce * stepTime)
 		bool PushObject(const RaycastHitInfo& _hit, const FVector2& _normal, Float& _keepInto);
-		void PrepareInteractionBody(class PhysicsComponent* _body);
 		void PressOnFloor(const Float& _dt);
 		void UpdateBody(const Float& _dt);
 
 		void StartMoving();
 		void PrepareBody();
-		bool IsRemote();
 		void ReadDefaultInput();
 		void UpdateTimers(const Float& _dt);
 		void UpdateCrouch();
@@ -258,11 +258,10 @@ namespace Krampus
 		Float CurrentHalfHeight() const;
 		FVector2 CapsuleCenter(const FVector2& _position) const;
 		bool FitsAt(const FVector2& _position, const Float& _halfHeight) const;
-		RaycastHitInfo Sweep(const FVector2& _start, const FVector2& _delta, Float& _fraction) const;
+		class MovementBody Body() const;		// the capsule (or the body's shapes) and the rules it collides by
 		void Depenetrate();
 		Float JumpVelocity() const;
 		Float Gravity() const;
-		CollisionChannel Channels() const;
 		void DrawDebug() override;
 	};
 }

@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "EditorBuild.h"
 
 #include "Core/Engine.h"
 

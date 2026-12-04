@@ -86,29 +86,29 @@ namespace Krampus::EngineClassHelpers
 	// ================= Network =================
 	{
 		ClassInfo& _info = Describe("NetworkSettings", "IGameObject");
-		AddLive(_info, "port", &NetworkSettings::port, 1.f, 65535.f);
-		AddLive(_info, "address", &NetworkSettings::address);
-		AddLive(_info, "playerName", &NetworkSettings::playerName);
-		AddLive(_info, "maxClients", &NetworkSettings::maxClients, 1.f, 64.f);
-		AddLive(_info, "timeout", &NetworkSettings::timeout, 1.f, 120.f);
-		AddLive(_info, "discoveryPort", &NetworkSettings::discoveryPort, 1.f, 65535.f);
-		AddLive(_info, "lanVisible", &NetworkSettings::lanVisible);
-		AddLive(_info, "steamEnabled", &NetworkSettings::steamEnabled);
-		AddLive(_info, "steamAppId", &NetworkSettings::steamAppId, 0.f, 2000000000.f);
-		AddLive(_info, "steamFriendsOnly", &NetworkSettings::steamFriendsOnly);
+		AddLive(_info, "port", &NetworkSettings::port, 1.f, 65535.f).Tooltip("TCP / UDP port the host listens on.");
+		AddLive(_info, "address", &NetworkSettings::address).Tooltip("Address of the host to join (IP or name).");
+		AddLive(_info, "playerName", &NetworkSettings::playerName).Tooltip("Name of this player, seen by the others.");
+		AddLive(_info, "maxClients", &NetworkSettings::maxClients, 1.f, 64.f).Tooltip("Most players that can join a hosted game (the host not counted).");
+		AddLive(_info, "timeout", &NetworkSettings::timeout, 1.f, 120.f).Tooltip("Seconds without news before a connection is dropped.");
+		AddLive(_info, "discoveryPort", &NetworkSettings::discoveryPort, 1.f, 65535.f).Tooltip("UDP port used to find games on the local network.");
+		AddLive(_info, "lanVisible", &NetworkSettings::lanVisible).Tooltip("A hosted game answers the local network searches.");
+		AddLive(_info, "steamEnabled", &NetworkSettings::steamEnabled).Tooltip("Uses Steam (lobbies, invites, P2P) when Steam is running.");
+		AddLive(_info, "steamAppId", &NetworkSettings::steamAppId, 0.f, 2000000000.f).Tooltip("The Steam AppID of the game (480 = Valve's test app).");
+		AddLive(_info, "steamFriendsOnly", &NetworkSettings::steamFriendsOnly).Tooltip("Steam lobbies are visible to friends only.");
 	}
 
 	{
 		ClassInfo& _info = Describe("NetworkSyncComponent", "Component");
 		_info.componentFactory = [](Actor* _owner) -> Component* { return _owner->AddComponent<NetworkSyncComponent>(); };
-		_info.AddProperty<NetworkSyncComponent, Int>("networkId", &NetworkSyncComponent::networkId);
-		_info.AddProperty<NetworkSyncComponent, Bool>("syncPosition", &NetworkSyncComponent::syncPosition);
-		_info.AddProperty<NetworkSyncComponent, Bool>("syncRotation", &NetworkSyncComponent::syncRotation);
-		_info.AddProperty<NetworkSyncComponent, Bool>("syncScale", &NetworkSyncComponent::syncScale);
-		_info.AddProperty<NetworkSyncComponent, Float>("sendRate", &NetworkSyncComponent::sendRate, 1.f, 60.f);
-		_info.AddProperty<NetworkSyncComponent, Bool>("smoothing", &NetworkSyncComponent::smoothing);
-		_info.AddProperty<NetworkSyncComponent, Bool>("reliable", &NetworkSyncComponent::reliable);
-		_info.AddProperty<NetworkSyncComponent, String>("properties", &NetworkSyncComponent::properties);
+		_info.AddProperty<NetworkSyncComponent, Int>("networkId", &NetworkSyncComponent::networkId).Tooltip("Identifies the actor on every machine. 0: made from the actor's name (give synced actors unique names).");
+		_info.AddProperty<NetworkSyncComponent, Bool>("syncPosition", &NetworkSyncComponent::syncPosition).Tooltip("Shares the position.");
+		_info.AddProperty<NetworkSyncComponent, Bool>("syncRotation", &NetworkSyncComponent::syncRotation).Tooltip("Shares the rotation.");
+		_info.AddProperty<NetworkSyncComponent, Bool>("syncScale", &NetworkSyncComponent::syncScale).Tooltip("Shares the scale.");
+		_info.AddProperty<NetworkSyncComponent, Float>("sendRate", &NetworkSyncComponent::sendRate, 1.f, 60.f).Tooltip("How many times per second the owner sends its state.");
+		_info.AddProperty<NetworkSyncComponent, Bool>("smoothing", &NetworkSyncComponent::smoothing).Tooltip("The copies glide to the new state instead of jumping.");
+		_info.AddProperty<NetworkSyncComponent, Bool>("reliable", &NetworkSyncComponent::reliable).Tooltip("Sends through TCP (never lost, but slower) instead of UDP.");
+		_info.AddProperty<NetworkSyncComponent, String>("properties", &NetworkSyncComponent::properties).Tooltip("More values to share: \"ClassName.property; ClassName.property\" (the actor's class or one of its components).");
 
 		// Calls a KFUNCTION of this actor (or of one of its components) on other machines: the argument is the function's name.
 		_info.AddFunction<NetworkSyncComponent, std::string>("RpcAll", [](NetworkSyncComponent& _c, const std::string& _function) { _c.CallRPC(_function, NetTarget::All); });
@@ -120,18 +120,17 @@ namespace Krampus::EngineClassHelpers
 	{
 		ClassInfo& _info = Describe("NetworkEventsComponent", "Component");
 		_info.componentFactory = [](Actor* _owner) -> Component* { return _owner->AddComponent<NetworkEventsComponent>(); };
-		_info.AddProperty<NetworkEventsComponent, EventList>("onHosted", &NetworkEventsComponent::onHosted);
-		_info.AddProperty<NetworkEventsComponent, EventList>("onConnected", &NetworkEventsComponent::onConnected);
-		_info.AddProperty<NetworkEventsComponent, EventList>("onConnectionFailed", &NetworkEventsComponent::onConnectionFailed);
-		_info.AddProperty<NetworkEventsComponent, EventList>("onDisconnected", &NetworkEventsComponent::onDisconnected);
-		_info.AddProperty<NetworkEventsComponent, EventList>("onPlayerJoined", &NetworkEventsComponent::onPlayerJoined);
-		_info.AddProperty<NetworkEventsComponent, EventList>("onPlayerLeft", &NetworkEventsComponent::onPlayerLeft);
-		_info.AddProperty<NetworkEventsComponent, EventList>("onSharedChanged", &NetworkEventsComponent::onSharedChanged);
-		_info.AddProperty<NetworkEventsComponent, EventList>("onLanGameFound", &NetworkEventsComponent::onLanGameFound);
+		_info.AddProperty<NetworkEventsComponent, EventList>("onHosted", &NetworkEventsComponent::onHosted).Tooltip("Functions called when this machine starts hosting a game.");
+		_info.AddProperty<NetworkEventsComponent, EventList>("onConnected", &NetworkEventsComponent::onConnected).Tooltip("Functions called when this machine joined a game.");
+		_info.AddProperty<NetworkEventsComponent, EventList>("onConnectionFailed", &NetworkEventsComponent::onConnectionFailed).Tooltip("Functions called when joining a game failed.");
+		_info.AddProperty<NetworkEventsComponent, EventList>("onDisconnected", &NetworkEventsComponent::onDisconnected).Tooltip("Functions called when the connection is lost or closed.");
+		_info.AddProperty<NetworkEventsComponent, EventList>("onPlayerJoined", &NetworkEventsComponent::onPlayerJoined).Tooltip("Functions called when another player joins (host).");
+		_info.AddProperty<NetworkEventsComponent, EventList>("onPlayerLeft", &NetworkEventsComponent::onPlayerLeft).Tooltip("Functions called when a player leaves.");
+		_info.AddProperty<NetworkEventsComponent, EventList>("onSharedChanged", &NetworkEventsComponent::onSharedChanged).Tooltip("Functions called when a shared value changes.");
+		_info.AddProperty<NetworkEventsComponent, EventList>("onLanGameFound", &NetworkEventsComponent::onLanGameFound).Tooltip("Functions called when a game is found on the local network.");
 		_info.AddAccessor<NetworkEventsComponent, std::string>("messages",
 			[](NetworkEventsComponent& _c) { return InputComponent::EncodeBindings(_c.messages); },
-			[](NetworkEventsComponent& _c, const std::string& _v) { _c.messages = InputComponent::DecodeBindings(_v); _c.ApplyMessages(); });
-		_info.SetLastPropertyType(PropertyType::MessageBindings);
+			[](NetworkEventsComponent& _c, const std::string& _v) { _c.messages = InputComponent::DecodeBindings(_v); _c.ApplyMessages(); }).Tooltip("Network messages (by name) and the functions each one calls when it arrives.").Type(PropertyType::MessageBindings);
 	}
 
 	// Network functions of the "Game" target.

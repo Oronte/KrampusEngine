@@ -1,6 +1,6 @@
 // The moves of PlayerMovementComponent: walking, falling, dashing, top-down, and the collide-and-slide under them.
 #include "PlayerMovementComponent.h"
-#include "MovementInternal.h"
+#include "MovementBody.h"
 #include "Actors/Actor.h"
 #include "Components/PhysicsComponent.h"
 #include "GameFramework/Level.h"
@@ -8,7 +8,6 @@
 #include <cmath>
 
 using namespace Krampus;
-using namespace Krampus::MovementInternal;
 
 namespace
 {
@@ -43,41 +42,38 @@ FVector2 PlayerMovementComponent::CapsuleCenter(const FVector2& _position) const
 	return _position - GetUp() * (std::max(capsuleHalfHeight, capsuleRadius) - CurrentHalfHeight());
 }
 
-RaycastHitInfo PlayerMovementComponent::Sweep(const FVector2& _start, const FVector2& _delta, Float& _fraction) const
+MovementBody PlayerMovementComponent::Body() const
 {
-	const FVector2 _center = CapsuleCenter(_start);
-	SweepSetup _setup = MakeSetup(GetOwner(), nullptr, Channels(), useOwnerShape, capsuleRadius, _center, CurrentHalfHeight());
-	_setup.query.oneWayTag = oneWayPlatformTag;
-	_setup.query.up = GetUp();
-	_setup.query.ignoreOneWay = dropTimer > 0.f;
-	return Cast(GetLevel()->GetWorldPhysics().GetPhysicsWorldID(), _setup.filter, _setup.query, _setup.proxies, _center, _delta, _fraction);
+	MovementBody _body(GetOwner(), collisionChannels);
+	_body.useOwnerShape = useOwnerShape;
+	_body.radius = capsuleRadius;
+	_body.halfHeight = CurrentHalfHeight();
+	_body.centerOffset = CapsuleCenter(FVector2());
+	_body.oneWayTag = oneWayPlatformTag;
+	_body.up = GetUp();
+	_body.ignoreOneWay = dropTimer > 0.f;
+	return _body;
 }
 
 void PlayerMovementComponent::Depenetrate()
 {
 	// box2d's casts miss what they start inside of (a platform moved into the player): pushed out first.
-	Actor* _owner = GetOwner();
-	const b2WorldId _world = GetLevel()->GetWorldPhysics().GetPhysicsWorldID();
-	for (int _pass = 0; _pass < 4; ++_pass)
+	MovementBody _body = Body();
+	_body.ignoreDynamicOverlap = enablePhysicsInteraction;	// those are pushed out by box2d, and hit the player through OnPostStep
+	_body.Depenetrate([this](const MovementBody::Penetration& _penetration)
 	{
-		const FVector2 _position = _owner->GetPosition(), _center = CapsuleCenter(_position);
-		SweepSetup _setup = MakeSetup(_owner, nullptr, Channels(), useOwnerShape, capsuleRadius, _center, CurrentHalfHeight());
-		_setup.query.oneWayTag = oneWayPlatformTag;
-		_setup.query.ignoreDynamicOverlap = enablePhysicsInteraction;	// those are pushed out by box2d, and hit the player through OnPostStep
-		const Penetration _penetration = FindPenetration(_world, _setup, _center);
-		if (!_penetration.found) return;
-		_owner->SetPosition(_position + _penetration.normal * (_penetration.depth + SKIN));
 		const Float _into = velocity.Dot(_penetration.normal);
 		if (_into < 0.f) velocity = velocity - _penetration.normal * _into;
-	}
+	});
 }
 
 bool PlayerMovementComponent::FitsAt(const FVector2& _position, const Float& _halfHeight) const
 {
-	const FVector2 _center = _position - GetUp() * (std::max(capsuleHalfHeight, capsuleRadius) - _halfHeight);
-	SweepSetup _setup = MakeSetup(GetOwner(), nullptr, Channels(), false, capsuleRadius, _center, _halfHeight);
-	_setup.query.oneWayTag = oneWayPlatformTag;
-	return !FindPenetration(GetLevel()->GetWorldPhysics().GetPhysicsWorldID(), _setup, _center).found;
+	MovementBody _body = Body();
+	_body.useOwnerShape = false;
+	_body.halfHeight = _halfHeight;
+	_body.centerOffset = GetUp() * -(std::max(capsuleHalfHeight, capsuleRadius) - _halfHeight);
+	return !_body.FindPenetration(_position).found;
 }
 
 bool PlayerMovementComponent::IsWalkable(const FVector2& _normal) const
@@ -89,7 +85,7 @@ PlayerMovementComponent::FloorHit PlayerMovementComponent::FindFloor(const Float
 {
 	FloorHit _floor;
 	Float _fraction = 1.f;
-	const RaycastHitInfo _hit = Sweep(GetOwner()->GetPosition(), GetUp() * -_distance, _fraction);
+	const RaycastHitInfo _hit = Body().Sweep(GetOwner()->GetPosition(), GetUp() * -_distance, _fraction);
 	if (!_hit.hit) return _floor;
 	if (IsWalkable(_hit.normal))
 	{
@@ -106,12 +102,8 @@ PlayerMovementComponent::FloorHit PlayerMovementComponent::FindFloor(const Float
 	// under it (Unreal's line trace of FindFloor).
 	const FVector2 _up = GetUp();
 	const FVector2 _bottom = CapsuleCenter(GetOwner()->GetPosition()) - _up * (CurrentHalfHeight() - 1.f);
-	SweepSetup _setup = MakeSetup(GetOwner(), nullptr, Channels(), false, 0.f, _bottom);	// radius 0: no shape, a ray
-	_setup.query.oneWayTag = oneWayPlatformTag;
-	_setup.query.up = _up;
-	_setup.query.ignoreOneWay = dropTimer > 0.f;
 	const Float _length = _distance + 1.f;
-	const RaycastHitInfo _ray = Cast(GetLevel()->GetWorldPhysics().GetPhysicsWorldID(), _setup.filter, _setup.query, {}, _bottom, _up * -_length, _fraction);
+	const RaycastHitInfo _ray = Body().Ray(_bottom, _up * -_length, _fraction);
 	if (!_ray.hit || !IsWalkable(_ray.normal)) return _floor;
 	_floor.found = true;
 	_floor.normal = _ray.normal;
@@ -124,7 +116,7 @@ void PlayerMovementComponent::SnapToFloor(const FloorHit& _floor)
 {
 	// Straight down, to SKIN from the floor along its normal: no sideways drift (it would slide down a slope while standing).
 	const FVector2 _up = GetUp();
-	const Float _gap = SKIN / std::max(0.2f, _floor.normal.Dot(_up));
+	const Float _gap = MovementBody::SKIN / std::max(0.2f, _floor.normal.Dot(_up));
 	GetOwner()->SetPosition(GetOwner()->GetPosition() - _up * (_floor.distance - _gap));
 }
 
@@ -145,7 +137,7 @@ void PlayerMovementComponent::SetFloor(const PhysicsComponent* _component, const
 bool PlayerMovementComponent::ProbeWall(const Float& _side, FVector2& _normal) const
 {
 	Float _fraction = 1.f;
-	const RaycastHitInfo _hit = Sweep(GetOwner()->GetPosition(), GetRight() * (_side * (SKIN * 2.f + 2.f)), _fraction);
+	const RaycastHitInfo _hit = Body().Sweep(GetOwner()->GetPosition(), GetRight() * (_side * (MovementBody::SKIN * 2.f + 2.f)), _fraction);
 	if (!_hit.hit || IsWalkable(_hit.normal) || std::abs(_hit.normal.Dot(GetUp())) > 0.7f) return false;
 	_normal = _hit.normal;
 	return true;
@@ -170,18 +162,15 @@ void PlayerMovementComponent::ApplyPlatform(const Float& _dt)
 PlayerMovementComponent::MoveResult PlayerMovementComponent::MoveWithSlide(const FVector2& _delta, const bool _walking)
 {
 	MoveResult _result;
-	Actor* _owner = GetOwner();
 	const FVector2 _up = GetUp();
 	FVector2 _remaining = _delta;
 	for (int _i = 0; _i < MAX_SLIDES && _remaining.LengthSquared() > 1e-6f; ++_i)
 	{
 		Depenetrate();
-		const FVector2 _position = _owner->GetPosition();
 		Float _fraction = 1.f;
-		const RaycastHitInfo _hit = Sweep(_position, _remaining, _fraction);
-		if (!_hit.hit) { _owner->SetPosition(_position + _remaining); break; }
+		const RaycastHitInfo _hit = Body().Move(_remaining, _fraction);
+		if (!_hit.hit) break;
 
-		_owner->SetPosition(_position + _remaining * _fraction + _hit.normal * SKIN);
 		FVector2 _rest = _remaining * (1.f - _fraction);
 		const FVector2 _normal = _hit.normal;
 
@@ -247,19 +236,19 @@ bool PlayerMovementComponent::TryStepUp(const FVector2& _delta, const FVector2& 
 	if (_forward.Length() < _needed) _forward = _direction * _needed;
 
 	Float _fraction = 1.f;
-	const RaycastHitInfo _upHit = Sweep(_start, _up * maxStepHeight, _fraction);
-	const Float _rise = maxStepHeight * _fraction - (_upHit.hit ? SKIN : 0.f);
+	const RaycastHitInfo _upHit = Body().Sweep(_start, _up * maxStepHeight, _fraction);
+	const Float _rise = maxStepHeight * _fraction - (_upHit.hit ? MovementBody::SKIN : 0.f);
 	if (_rise < 1.f) return false;
 	const FVector2 _raised = _start + _up * _rise;
 
-	const RaycastHitInfo _forwardHit = Sweep(_raised, _forward, _fraction);
+	const RaycastHitInfo _forwardHit = Body().Sweep(_raised, _forward, _fraction);
 	if (_forwardHit.hit && !IsWalkable(_forwardHit.normal)) return false;	// a wall higher than a step
-	const FVector2 _moved = _raised + _forward * _fraction + (_forwardHit.hit ? _forwardHit.normal * SKIN : FVector2());
+	const FVector2 _moved = _raised + _forward * _fraction + (_forwardHit.hit ? _forwardHit.normal * MovementBody::SKIN : FVector2());
 
-	const Float _drop = _rise + SKIN * 3.f;
-	const RaycastHitInfo _downHit = Sweep(_moved, _up * -_drop, _fraction);
+	const Float _drop = _rise + MovementBody::SKIN * 3.f;
+	const RaycastHitInfo _downHit = Body().Sweep(_moved, _up * -_drop, _fraction);
 	if (!_downHit.hit || !IsWalkable(_downHit.normal)) return false;
-	_owner->SetPosition(_moved - _up * (_drop * _fraction) + _downHit.normal * SKIN);
+	_owner->SetPosition(_moved - _up * (_drop * _fraction) + _downHit.normal * MovementBody::SKIN);
 	SetFloor(_downHit.component, _downHit.normal);
 	return true;
 }
@@ -299,7 +288,7 @@ void PlayerMovementComponent::PhysWalking(const Float& _dt, const Float& _inputX
 	if (mode != PlayerMovementMode::Walking) return;
 
 	// Stays on the floor (slopes, steps down) or starts falling.
-	const FloorHit _floor = FindFloor(maxStepHeight + SKIN * 3.f);
+	const FloorHit _floor = FindFloor(maxStepHeight + MovementBody::SKIN * 3.f);
 	if (_floor.found)
 	{
 		SnapToFloor(_floor);
@@ -351,7 +340,7 @@ void PlayerMovementComponent::PhysFalling(const Float& _dt, const Float& _inputX
 
 	// Landing: going down onto something walkable.
 	if (velocity.Dot(_up) > 1e-3f) return;
-	const FloorHit _floor = FindFloor(SKIN * 3.f);
+	const FloorHit _floor = FindFloor(MovementBody::SKIN * 3.f);
 	if (!_moved.landed && !_floor.found) return;
 	if (_floor.found)
 	{
@@ -380,13 +369,13 @@ void PlayerMovementComponent::PhysDash(const Float& _dt)
 	const FVector2 _up = GetUp();
 	if (_walking)
 	{
-		const FloorHit _floor = FindFloor(maxStepHeight + SKIN * 3.f);
+		const FloorHit _floor = FindFloor(maxStepHeight + MovementBody::SKIN * 3.f);
 		if (_floor.found) SetFloor(_floor.component, _floor.normal);
 		else SetMovementMode(PlayerMovementMode::Falling);
 	}
 	else if (velocity.Dot(_up) <= 0.f)
 	{
-		const FloorHit _floor = FindFloor(SKIN * 3.f);
+		const FloorHit _floor = FindFloor(MovementBody::SKIN * 3.f);
 		if (_floor.found) { SetFloor(_floor.component, _floor.normal); velocity = velocity - _up * velocity.Dot(_up); Land(0.f); }
 	}
 }

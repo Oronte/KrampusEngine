@@ -1,5 +1,6 @@
 #include "NetworkSyncComponent.h"
 #include "Actors/Actor.h"
+#include "Network/NetMessages.h"
 #include "Reflection/Reflection.h"
 
 Krampus::NetworkSyncComponent::NetworkSyncComponent(Actor* _owner)
@@ -123,7 +124,7 @@ void Krampus::NetworkSyncComponent::SendState()
 	sentOnce = true;
 	lastSent = Target{ _position, _rotation, _scale };
 
-	std::vector<PropertyValue> _args = { resolvedId, _position.x, _position.y, _rotation, _scale.x, _scale.y };
+	NetMessages::Sync _state{ resolvedId, _position, _rotation, _scale, { } };
 	for (const auto& [_className, _property] : parsed)
 	{
 		PropertyValue _value = 0;
@@ -131,19 +132,19 @@ void Krampus::NetworkSyncComponent::SendState()
 			if (const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(*_object)))
 				for (const PropertyInfo* _info : _class->GetProperties())
 					if (_info->name == _property) { _value = _info->get(_object); break; }
-		_args.push_back(_value);
+		_state.properties.push_back(_value);
 	}
 
-	_net->Send("__sync", _args, NetTarget::Others, static_cast<bool>(reliable) ? NetChannel::Reliable : NetChannel::Unreliable);
+	_net->Send(_state, NetTarget::Others, static_cast<bool>(reliable) ? NetChannel::Reliable : NetChannel::Unreliable);
 }
 
-void Krampus::NetworkSyncComponent::ReceiveState(const NetMessage& _message)
+void Krampus::NetworkSyncComponent::ReceiveState(const NetMessages::Sync& _state)
 {
 	if (IsLocalOwner()) return;		// the owner is the source of truth
 
-	target.position = FVector2(_message.Float(1), _message.Float(2));
-	target.rotation = _message.Float(3);
-	target.scale = FVector2(_message.Float(4), _message.Float(5));
+	target.position = _state.position;
+	target.rotation = _state.rotation;
+	target.scale = _state.scale;
 	if (!hasTarget || !static_cast<bool>(smoothing))
 	{
 		if (syncPosition) owner->SetPosition(target.position);
@@ -153,13 +154,13 @@ void Krampus::NetworkSyncComponent::ReceiveState(const NetMessage& _message)
 	hasTarget = true;
 
 	ParseProperties();
-	for (size_t _i = 0; _i < parsed.size() && 6 + _i < _message.args.size(); ++_i)
+	for (size_t _i = 0; _i < parsed.size() && _i < _state.properties.size(); ++_i)
 		if (IGameObject* _object = FindObject(parsed[_i].first))
 			if (const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(*_object)))
 				for (const PropertyInfo* _info : _class->GetProperties())
 					if (_info->name == parsed[_i].second && !_info->readOnly)
 					{
-						try { _info->set(_object, _message.args[6 + _i]); }
+						try { _info->set(_object, _state.properties[_i]); }
 						catch (const std::bad_variant_access&) { }
 						break;
 					}

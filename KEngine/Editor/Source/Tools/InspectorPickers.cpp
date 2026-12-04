@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "EditorTools.h"
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
 #include "Core/AssetPack.h"

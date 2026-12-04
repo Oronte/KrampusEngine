@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "EditorScene.h"
 #include "Scene/Scene.h"
 
 #define NOMINMAX

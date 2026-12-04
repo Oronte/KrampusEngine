@@ -1,4 +1,8 @@
 #include "EditorLayer.h"
+#include "EditorScene.h"
+#include "EditorBuild.h"
+#include "EditorPanels.h"
+#include "EditorTools.h"
 #include "Layers/ScreenSpace.h"
 #include "EditorThumbnails.h"
 #include "Shortcuts.h"
@@ -58,6 +62,11 @@ void EditorLayer::OnAttach()
 	context.engine->SetLevelPaused(true); // edit mode: the level is shown but not running until Play
 	Logger::collectEntries = true;
 	StartEditorPlugins(context);	// last: ImGui and the settings are ready
+}
+
+void EditorLayer::RestoreSession()
+{
+	Krampus::RestoreSession(context);
 }
 
 void EditorLayer::OnDetach()

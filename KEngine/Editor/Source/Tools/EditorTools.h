@@ -1,0 +1,46 @@
+#pragma once
+#include "EditorContext.h"
+
+// The tool windows: Open* from menus and pickers, Draw* every frame by EditorLayer.
+namespace Krampus
+{
+	/// <summary>Opens the Animation Editor window (it edits the animation component of the selected actor or widget).</summary>
+	void OpenAnimationEditor();
+	void DrawAnimationEditor(EditorContext& _context);
+
+	/// <summary>Opens the Shader Editor, on the shader _name (Content/Shaders, without extension) when it is given.</summary>
+	void OpenShaderEditor(const std::string& _name = "");
+	void DrawShaderEditor(EditorContext& _context);
+	/// <summary>Saves the shader being edited if it has changes (before a hot reload).</summary>
+	void SaveShaderEditorChanges();
+	/// <summary>The widget of one shader parameter (Shader Editor, Inspector). Returns true when the value changed.</summary>
+	bool DrawShaderParam(const struct ShaderParam& _param, std::string& _value);
+
+	/// <summary>Opens the Animation Graph (the state machine of the selected AnimationComponentSM: transitions and their conditions).</summary>
+	void OpenAnimationGraph();
+	void DrawAnimationGraph(EditorContext& _context);
+
+	/// <summary>The search box of every command (Ctrl+K): scene, Play, Compile, tools, add or select an actor.</summary>
+	void OpenCommandPalette();
+	void DrawCommandPalette(EditorContext& _context);
+
+	/// <summary>Opens the Network window (host, join, players, messages).</summary>
+	void OpenNetworkWindow();
+	void OpenProfiler();
+	void DrawProfiler(EditorContext& _context);
+	void DrawNetworkWindow(EditorContext& _context);
+
+	/// <summary>Opens the Shape Editor (the polygons of Content/Shapes), on _shape when it is given.</summary>
+	void OpenShapeEditor(const std::string& _shape = "");
+	void DrawShapeEditor(EditorContext& _context);
+	/// <summary>Saves the shape being edited if it has changes (before a hot reload, which would lose them).</summary>
+	void SaveShapeEditorChanges();
+
+	/// <summary>Opens the Curve Editor (the float curves of Content/Curves), on _curve when it is given.</summary>
+	void OpenCurveEditor(const std::string& _curve = "");
+	void DrawCurveEditor(EditorContext& _context);
+	/// <summary>Saves the curve being edited if it has changes (before a hot reload, which would lose them).</summary>
+	void SaveCurveEditorChanges();
+	/// <summary>True while the Curve Editor has the focus: Undo, Copy, Paste and Save act on the curve, not on the scene.</summary>
+	bool CurveEditorFocused();
+}

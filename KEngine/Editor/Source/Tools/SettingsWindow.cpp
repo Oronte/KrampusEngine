@@ -1,4 +1,5 @@
 #include "EditorLayer.h"
+#include "EditorPanels.h"
 #include "EditorSettings.h"
 #include "Shortcuts.h"
 #include "EditorTheme.h"

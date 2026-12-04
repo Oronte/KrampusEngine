@@ -92,6 +92,33 @@ namespace Krampus
 		std::function<void(IGameObject*, const PropertyValue*)>			call;
 	};
 
+	/// <summary>
+	/// What AddProperty / AddAccessor / AddReference return: the rest of the property's description, chained on the same line
+	/// (_info.AddProperty<C, float>("radius", &C::radius, 0.f, 100.f).Tooltip("...").VisibleIf<C>(...)). Use it at once: the next
+	/// Add* can move the property.
+	/// </summary>
+	struct PropertyBuilder
+	{
+		PropertyInfo& property;
+
+		/// <summary>The help shown when the mouse is over the property in the Inspector / Settings (English). Every engine property has one.</summary>
+		PropertyBuilder& Tooltip(std::string _text) { property.tooltip = std::move(_text); return *this; }
+		/// <summary>How it is shown and saved: an int becomes Flags (check boxes named _names) or an Enum, a string a Texture, a Font...</summary>
+		PropertyBuilder& Type(const PropertyType& _type, std::vector<std::string> _names = { })
+		{
+			property.type = _type;
+			property.flagNames = std::move(_names);
+			return *this;
+		}
+		/// <summary>Only shown in the Inspector while _visible returns true (a radius only matters for a circle); still saved.</summary>
+		template <typename Class>
+		PropertyBuilder& VisibleIf(std::function<bool(Class&)> _visible)
+		{
+			property.visible = [_visible](IGameObject* _object) { return _visible(*static_cast<Class*>(_object)); };
+			return *this;
+		}
+	};
+
 	namespace Reflection
 	{
 		template <typename T>
@@ -194,13 +221,13 @@ namespace Krampus
 		/// T must be bool, int, float, std::string, FVector2 or Color.
 		/// </summary>
 		template <typename Class, typename T>
-		void AddAccessor(const char* _name, std::function<T(Class&)> _get, std::function<void(Class&, const T&)> _set,
+		PropertyBuilder AddAccessor(const char* _name, std::function<T(Class&)> _get, std::function<void(Class&, const T&)> _set,
 			float _min = 0.f, float _max = 0.f, bool _readOnly = false)
 		{
 			if constexpr (Reflection::IsReference<T>)
 			{
 				using Target = std::remove_cv_t<std::remove_pointer_t<T>>;
-				AddReference<Class, Target>(_name,
+				return AddReference<Class, Target>(_name,
 					[_get](Class& _object) -> Target* { return _get(_object); },
 					[_set](Class& _object, Target* _target) { _set(_object, _target); }, _readOnly);
 			}
@@ -221,28 +248,13 @@ namespace Krampus
 					_set(*static_cast<Class*>(_object), Reflection::FromValue<T>(_value));
 				};
 				properties.push_back(std::move(_property));
+				return { properties.back() };
 			}
 		}
 
 		/// <summary>
-		/// Changes how the last added property is shown and saved: an int becomes Flags (check boxes named _flagNames),
-		/// a string becomes a Texture (picked from the Content/Textures list).
-		/// </summary>
-		void SetLastPropertyType(const PropertyType& _type, std::vector<std::string> _flagNames = { })
-		{
-			properties.back().type = _type;
-			properties.back().flagNames = std::move(_flagNames);
-		}
-
-		/// <summary>The help shown when the mouse is over the last added property in the Inspector / Settings (English).</summary>
-		void SetLastPropertyTooltip(std::string _text)
-		{
-			properties.back().tooltip = std::move(_text);
-		}
-
-		/// <summary>
 		/// The help of a property declared by this class (not by its parents). False when this class has no property of that name.
-		/// Used by KTOOLTIP and by the table of the engine's tooltips (EngineClassesTooltips.cpp).
+		/// Used by KTOOLTIP, and by an engine class that changes the tooltip of a shared helper's property.
 		/// </summary>
 		bool SetPropertyTooltip(const std::string& _name, std::string _text, const bool _onlyIfEmpty = false)
 		{
@@ -266,23 +278,11 @@ namespace Krampus
 		}
 
 		/// <summary>
-		/// The last added property is only shown in the Inspector while _visible returns true (a radius only matters for a circle).
-		/// </summary>
-		template <typename Class>
-		void SetLastPropertyVisible(std::function<bool(Class&)> _visible)
-		{
-			properties.back().visible = [_visible](IGameObject* _object)
-			{
-				return _visible(*static_cast<Class*>(_object));
-			};
-		}
-
-		/// <summary>
 		/// Reflects a pointer to another object of the level (Target: Actor, Component or a class derived from them).
 		/// Its value is the text of Reflection::EncodeReference; getObject / setObject reach the pointer itself.
 		/// </summary>
 		template <typename Class, typename Target>
-		void AddReference(const char* _name, std::function<Target*(Class&)> _get, std::function<void(Class&, Target*)> _set, bool _readOnly = false)
+		PropertyBuilder AddReference(const char* _name, std::function<Target*(Class&)> _get, std::function<void(Class&, Target*)> _set, bool _readOnly = false)
 		{
 			PropertyInfo _property;
 			_property.name = _name;
@@ -308,15 +308,16 @@ namespace Krampus
 				_set(*static_cast<Class*>(_object), _text ? dynamic_cast<Target*>(Reflection::ResolveReference(_object, *_text)) : nullptr);
 			};
 			properties.push_back(std::move(_property));
+			return { properties.back() };
 		}
 
 		template <typename Class, typename T>
-		void AddProperty(const char* _name, T Class::* _member, float _min = 0.f, float _max = 0.f, bool _readOnly = false)
+		PropertyBuilder AddProperty(const char* _name, T Class::* _member, float _min = 0.f, float _max = 0.f, bool _readOnly = false)
 		{
 			if constexpr (Reflection::IsReference<T>)
 			{
 				using Target = std::remove_cv_t<std::remove_pointer_t<T>>;
-				AddReference<Class, Target>(_name,
+				return AddReference<Class, Target>(_name,
 					[_member](Class& _object) -> Target* { return _object.*_member; },
 					[_member](Class& _object, Target* _target) { _object.*_member = _target; }, _readOnly);
 			}
@@ -337,6 +338,7 @@ namespace Krampus
 					static_cast<Class*>(_object)->*_member = Reflection::FromValue<T>(_value);
 				};
 				properties.push_back(std::move(_property));
+				return { properties.back() };
 			}
 		}
 
@@ -520,16 +522,15 @@ public: \
 
 // A string property edited with a picker instead of a text field: KPROPERTY_AS(String, nextLevel, Scene) = "Arena";
 // Kind = a PropertyType (Scene, Texture, Font, Sound...).
-#define KPROPERTY_AS(Type, Name, Kind) \
+#define KPROPERTY_AS(ValueType, Name, Kind) \
 private: \
 	static void _KDeclare_##Name(::Krampus::ClassInfo& _info) \
 	{ \
-		_info.AddProperty<ThisClass, Type>(#Name, &ThisClass::Name, 0.f, 0.f, false); \
-		_info.SetLastPropertyType(::Krampus::PropertyType::Kind); \
+		_info.AddProperty<ThisClass, ValueType>(#Name, &ThisClass::Name, 0.f, 0.f, false).Type(::Krampus::PropertyType::Kind); \
 	} \
 	static inline ::Krampus::PropertyRegistrar _KPropertyRegistrar_##Name{ KClassName, &_KDeclare_##Name }; \
 public: \
-	Type Name
+	ValueType Name
 
 // The help shown when the mouse is over a property in the Inspector. Put it after the KPROPERTY:
 //   KPROPERTY(Float, speed) = 300.f;

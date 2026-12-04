@@ -44,7 +44,7 @@ namespace
 			return sf::Socket::Status::Error;
 		}
 
-		sf::Socket::Status receive(sf::Packet& _packet) override
+		sf::Socket::Status receive(sf::Packet& _packet, bool& _unreliable) override
 		{
 			if (connection == k_HSteamNetConnection_Invalid) return sf::Socket::Status::Disconnected;
 
@@ -53,6 +53,7 @@ namespace
 			{
 				RawPacket _raw;
 				_raw.Fill(_message->m_pData, static_cast<std::size_t>(_message->m_cbSize));
+				_unreliable = (_message->m_nFlags & k_nSteamNetworkingSend_Reliable) == 0;
 				_message->Release();
 				_packet = _raw;
 				return sf::Socket::Status::Done;
@@ -75,7 +76,7 @@ namespace
 			return SteamNetworkingSockets()->SendMessageToConnection(connection, _packet.getData(), _size, _flags, nullptr) == k_EResultOK;
 		}
 
-		bool IsSteam() const override { return true; }
+		bool HasUnreliable() const override { return connection != k_HSteamNetConnection_Invalid; }
 
 		State GetState() override
 		{

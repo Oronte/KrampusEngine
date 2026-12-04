@@ -2,6 +2,8 @@
 #include "Component.h"
 #include "Network/NetworkManager.h"
 
+namespace Krampus::NetMessages { struct Sync; }
+
 namespace Krampus
 {
 
@@ -81,7 +83,7 @@ namespace Krampus
 		void AssignNetworkId(int _networkId, int _ownerId);
 
 		/// <summary>Applies a state received from the owner (called by the NetworkManager).</summary>
-		void ReceiveState(const NetMessage& _message);
+		void ReceiveState(const NetMessages::Sync& _state);
 
 		void Tick(const Float& _deltaTime) override;
 		void Deconstruct() override;

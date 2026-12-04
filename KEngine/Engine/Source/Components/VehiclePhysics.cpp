@@ -7,7 +7,7 @@
 // keeps only slidingFriction of its grip: burnouts, locked wheels and drifts come from that. It is stable at any speed (no slip
 // ratio divided by a speed near zero) and holds a stopped car on a slope.
 #include "VehicleMovementComponent.h"
-#include "MovementInternal.h"
+#include "MovementBody.h"
 #include "Actors/Actor.h"
 #include "Components/PhysicsComponent.h"
 #include "Core/Engine.h"
@@ -50,7 +50,7 @@ namespace
 
 void VehicleMovementComponent::OnPhysicsStep(const float& _dt)
 {
-	if (!started || wheels.empty() || _dt <= 0.f || GetWorld()->IsLevelPaused() || IsRemote()) return;
+	if (!started || wheels.empty() || _dt <= 0.f || GetWorld()->IsLevelPaused() || MovementBody::IsRemote(GetOwner())) return;
 	PhysicsComponent* _chassis = Chassis();
 	if (!_chassis) return;
 	const b2BodyId _body = _chassis->GetBodyId();
@@ -210,17 +210,16 @@ bool VehicleMovementComponent::CastSuspension(VehicleWheelState& _wheel, const b
 	const FVector2 _up2 = Vec(_up);
 	const FVector2 _top = ToPixels(b2TransformPoint(_transform, ToMeters(_wheel.localPosition))) + _up2 * suspensionMaxRaise;
 	const FVector2 _start = _top + _up2 * wheelRadius;
-	const b2WorldId _world = GetLevel()->GetWorldPhysics().GetPhysicsWorldID();
-	const CollisionChannel _channels = static_cast<CollisionChannel>(static_cast<std::uint64_t>(static_cast<std::uint32_t>(collisionChannels)));
-	MovementInternal::SweepSetup _setup = MovementInternal::MakeSetup(GetOwner(), nullptr, _channels, false, wheelRadius, _start);
+	MovementBody _body(GetOwner(), collisionChannels);
+	_body.radius = wheelRadius;
 	// Only what a wheel can stand on: the face of a wall the car drives into is not ground (the wheel climbed it, the car reared up).
-	_setup.query.up = _up2;
-	_setup.query.minUpNormal = 0.3f;
+	_body.up = _up2;
+	_body.minUpNormal = 0.3f;
 	Float _fraction = 1.f;
 	if (static_cast<VehicleSweep>(suspensionSweep) == VehicleSweep::Circle && _length > 0.f)
 	{
 		const float _distance = _length + wheelRadius;
-		_hit = MovementInternal::Cast(_world, _setup.filter, _setup.query, _setup.proxies, _start, _up2 * -_distance, _fraction);
+		_hit = _body.Sweep(_start, _up2 * -_distance, _fraction);
 		if (_hit.hit)
 		{
 			_travel = _distance * static_cast<float>(_fraction) - wheelRadius;
@@ -228,11 +227,7 @@ bool VehicleMovementComponent::CastSuspension(VehicleWheelState& _wheel, const b
 		}
 	}
 	// A ray from the same point (Raycast, or the circle started inside something).
-	MovementInternal::SweepQuery _query = _setup.query;
-	_query.found = false;
-	_query.fraction = 1.f;
-	_fraction = 1.f;
-	_hit = MovementInternal::Cast(_world, _setup.filter, _query, { }, _start, _up2 * -(_length + 2.f * wheelRadius), _fraction);
+	_hit = _body.Ray(_start, _up2 * -(_length + 2.f * wheelRadius), _fraction);
 	if (!_hit.hit) return false;
 	_travel = std::min(static_cast<float>(_hit.distance) - 2.f * wheelRadius, _length);
 	return true;

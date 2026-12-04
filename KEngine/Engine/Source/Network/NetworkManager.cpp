@@ -1,5 +1,7 @@
 #include "NetworkManager.h"
 #include "NetworkProtocol.h"
+#include "TcpTransport.h"
+#include "NetMessages.h"
 #include "Core/Engine.h"
 #include <random>
 
@@ -20,6 +22,7 @@ NetworkManager::NetworkManager(Engine* _engine)
 			LOG_ERROR("Network: cannot join the Steam lobby: " + disconnectReason);
 			onConnectionFailed.Broadcast();
 		};
+	RegisterInternal();
 }
 
 NetworkManager::~NetworkManager()
@@ -45,17 +48,12 @@ bool NetworkManager::Host(const unsigned short _port)
 	Disconnect();
 	disconnectReason.clear();
 
-	listener.setBlocking(false);
-	if (listener.listen(_port) != sf::Socket::Status::Done)
+	std::unique_ptr<TcpTransport> _transport = TcpTransport::Listen(_port, disconnectReason);
+	if (!_transport)
 	{
-		disconnectReason = "port " + std::to_string(_port) + " is already in use";
 		LOG_ERROR("Network: cannot host on port " + std::to_string(_port) + " (already in use?)");
 		return false;
 	}
-	udp.setBlocking(false);
-	if (udp.bind(_port) != sf::Socket::Status::Done)
-		LOG_WARNING("Network: UDP port " + std::to_string(_port) + " is not available: unreliable messages will use TCP");
-
 	if (lanVisible)
 	{
 		discoveryHost.setBlocking(false);
@@ -63,13 +61,15 @@ bool NetworkManager::Host(const unsigned short _port)
 		if (!discoveryHostBound)
 			LOG_WARNING("Network: LAN discovery port " + std::to_string(discoveryPort) + " is busy (another host on this PC?): this game cannot be found by SearchLan, join it by address");
 	}
-
-	BeginHosting("on port " + std::to_string(_port));
+	hostPort = _transport->GetPort();	// _port 0: the one the system picked
+	HostOn(std::move(_transport), "on port " + std::to_string(_port));
 	return true;
 }
 
-void NetworkManager::BeginHosting(const std::string& _where)
+void NetworkManager::HostOn(std::unique_ptr<NetTransport> _transport, const std::string& _where)
 {
+	if (role != NetRole::Offline) Disconnect();
+	transport = std::move(_transport);
 	std::random_device _random;
 	session = _random();
 	role = NetRole::Host;
@@ -102,9 +102,9 @@ bool NetworkManager::HostSteam()
 	}
 	if (playerName == "Player") playerName = steam->GetPersonaName();	// the default name is replaced by the Steam one
 
-	steamMode = true;
+	steamMode = true;	// before onHosted: its listeners may invite friends
+	HostOn(std::make_unique<SteamTransport>(*steam), "through Steam");
 	steam->CreateLobby(maxClients + 1, steamFriendsOnly, gameName);
-	BeginHosting("through Steam");
 	return true;
 }
 
@@ -118,7 +118,8 @@ void NetworkManager::JoinSteam(const std::string& _hostSteamId)
 	Disconnect();
 	disconnectReason.clear();
 
-	if (_host == 0 || !InitSteam() || !(steamPending = steam->Connect(_host)))
+	std::unique_ptr<NetSocket> _socket;
+	if (_host == 0 || !InitSteam() || !(_socket = steam->Connect(_host)))
 	{
 		disconnectReason = _host == 0 ? "\"" + _hostSteamId + "\" is not a SteamID" : steam->lastError;
 		LOG_ERROR("Network: cannot join through Steam: " + disconnectReason);
@@ -128,11 +129,7 @@ void NetworkManager::JoinSteam(const std::string& _hostSteamId)
 	if (playerName == "Player") playerName = steam->GetPersonaName();
 
 	steamMode = true;
-	udpReady = true;	// the Steam connection has its own unreliable channel
-	role = NetRole::Connecting;
-	connectAge = 0.f;
-	clock.restart();
-	LOG_MSG("Network: joining " + _hostSteamId + " through Steam as " + playerName);
+	JoinOn(std::make_unique<SteamTransport>(*steam), std::move(_socket), _hostSteamId + " through Steam");
 }
 
 void NetworkManager::InviteSteamFriends()
@@ -223,27 +220,20 @@ void NetworkManager::Join(const std::string& _address, const unsigned short _por
 		return;
 	}
 
-	udp.setBlocking(false);
-	if (udp.bind(sf::Socket::AnyPort) != sf::Socket::Status::Done)
-		LOG_WARNING("Network: no UDP socket available: unreliable messages will use TCP");
+	std::unique_ptr<NetSocket> _socket;
+	std::unique_ptr<TcpTransport> _transport = TcpTransport::Connect(*_ip, _port, _socket);
+	JoinOn(std::move(_transport), std::move(_socket), _address + ":" + std::to_string(_port));
+}
 
+void NetworkManager::JoinOn(std::unique_ptr<NetTransport> _transport, std::unique_ptr<NetSocket> _socket, const std::string& _where)
+{
+	if (role != NetRole::Offline) Disconnect();
+	transport = std::move(_transport);
+	pending = std::move(_socket);
 	role = NetRole::Connecting;
-	serverAddress = _ip;
-	serverPort = _port;
 	connectAge = 0.f;
 	clock.restart();
-	LOG_MSG("Network: joining " + _address + ":" + std::to_string(_port) + " as " + playerName);
-
-	// A connect that cannot reach anybody blocks for seconds: it runs on its own, Update picks the result up.
-	const sf::IpAddress _target = *_ip;
-	connecting = std::async(std::launch::async, [_target, _port]()
-	{
-		ConnectResult _result;
-		auto _tcp = std::make_unique<TcpNetSocket>();
-		_result.status = _tcp->tcp.connect(_target, _port, sf::seconds(3));
-		_result.socket = std::move(_tcp);
-		return _result;
-	});
+	LOG_MSG("Network: joining " + _where + " as " + playerName);
 }
 
 void NetworkManager::Disconnect()
@@ -293,21 +283,17 @@ void NetworkManager::EndGame(const std::string& _reason, const bool _connectionF
 
 void NetworkManager::Reset()
 {
-	if (connecting.valid()) connecting.wait();
-	connecting = { };
-
-	listener.close();
 	for (std::unique_ptr<Peer>& _peer : peers)
 		_peer->socket->disconnect();
 	peers.clear();
 	joining.clear();
 	if (server) server->disconnect();
 	server.reset();
-	steamPending.reset();
-	steam->StopListen();
+	pending.reset();
+	transport.reset();		// after its sockets
 	steam->LeaveLobby();
 	steamMode = false;
-	udp.unbind();
+	hostPort = 0;
 	discoveryHost.unbind();
 	discoveryHostBound = false;
 
@@ -316,7 +302,6 @@ void NetworkManager::Reset()
 	players.clear();
 	silence = 0.f;
 	pingMs = 0.f;
-	udpReady = false;
 	ReplicationReset();
 }
 
@@ -432,11 +417,20 @@ void NetworkManager::SetPlayersFromHost(std::vector<NetPlayer> _players)
 
 void NetworkManager::Deliver(const NetMessage& _message)
 {
-	if (HandleInternal(_message)) return;
+	if (_message.name.starts_with("__"))
+	{
+		if (const auto _handler = internal.find(_message.name); _handler != internal.end()) _handler->second(_message);
+		return;
+	}
 
 	onMessage.Broadcast(_message);
 	if (const auto _found = subscribers.find(_message.name); _found != subscribers.end())
 		_found->second.Broadcast(_message);
+}
+
+void NetworkManager::WarnMalformed(const NetMessage& _message)
+{
+	LOG_WARNING("Network: message \"" + _message.name + "\" from player " + std::to_string(_message.sender) + " does not have the expected values: dropped");
 }
 
 Event<const NetMessage&>::ListenerHandle NetworkManager::Subscribe(const std::string& _name, std::function<void(const NetMessage&)> _callback)
@@ -526,23 +520,16 @@ void NetworkManager::SendPacket(NetSocket& _socket, sf::Packet& _packet)
 	}
 }
 
-void NetworkManager::SendUdp(const sf::Packet& _packet, const std::optional<sf::IpAddress>& _address, const unsigned short _port)
+void NetworkManager::SendOn(NetSocket& _socket, sf::Packet& _packet, const NetChannel _channel)
 {
-	if (!_address || _port == 0) return;
-	stats.bytesSent += _packet.getDataSize();
-	windowSent += _packet.getDataSize();
-	++stats.packetsSent;
-	sf::Packet _copy = _packet;
-	(void)udp.send(_copy, *_address, _port);
-}
-
-bool NetworkManager::SendSteamUnreliable(NetSocket& _socket, const sf::Packet& _packet)
-{
-	if (!_socket.sendUnreliable(_packet)) return false;
-	stats.bytesSent += _packet.getDataSize();
-	windowSent += _packet.getDataSize();
-	++stats.packetsSent;
-	return true;
+	if (_channel == NetChannel::Unreliable && _socket.sendUnreliable(_packet))
+	{
+		stats.bytesSent += _packet.getDataSize();
+		windowSent += _packet.getDataSize();
+		++stats.packetsSent;
+	}
+	else
+		SendPacket(_socket, _packet);	// no unreliable channel (yet): reliably
 }
 
 void NetworkManager::CountReceived(const sf::Packet& _packet)
@@ -556,11 +543,7 @@ void NetworkManager::SendMessageTo(Peer& _peer, const NetMessage& _message, cons
 {
 	sf::Packet _packet;
 	WriteMessage(_packet, _message, _peer.id);
-	if (_channel == NetChannel::Unreliable && _peer.udpPort != 0)
-		SendUdp(_packet, _peer.udpAddress, _peer.udpPort);
-	else if (_channel == NetChannel::Unreliable && _peer.socket->IsSteam() && SendSteamUnreliable(*_peer.socket, _packet)) { }
-	else
-		SendPacket(*_peer.socket, _packet);
+	SendOn(*_peer.socket, _packet, _channel);
 }
 
 void NetworkManager::SendToServer(const NetMessage& _message, const int _target, const NetChannel _channel)
@@ -569,13 +552,7 @@ void NetworkManager::SendToServer(const NetMessage& _message, const int _target,
 
 	sf::Packet _packet;
 	WriteMessage(_packet, _message, _target);
-	// Steam first: a Steam client has udpReady set (its connection carries the unreliable messages) but no UDP address, so the UDP
-	// path would drop them (the host then never saw the clients move).
-	if (_channel == NetChannel::Unreliable && server->IsSteam() && SendSteamUnreliable(*server, _packet)) { }
-	else if (_channel == NetChannel::Unreliable && udpReady && serverAddress && serverPort != 0)
-		SendUdp(_packet, serverAddress, serverPort);
-	else
-		SendPacket(*server, _packet);
+	SendOn(*server, _packet, _channel);
 }
 
 NetworkManager::Peer* NetworkManager::FindPeer(const int _id)
@@ -591,7 +568,7 @@ void NetworkManager::SetShared(const std::string& _key, const PropertyValue& _va
 {
 	if (role == NetRole::Client)
 	{
-		Send("__setreq", { _key, _value }, NetTarget::Host);
+		Send(NetMessages::SetSharedRequest{ _key, _value }, NetTarget::Host);
 		return;
 	}
 	if (role == NetRole::Connecting)
@@ -601,14 +578,14 @@ void NetworkManager::SetShared(const std::string& _key, const PropertyValue& _va
 	}
 
 	ApplyShared(_key, _value);
-	if (role == NetRole::Host) Send("__shared", { _key, _value }, NetTarget::Others);
+	if (role == NetRole::Host) Send(NetMessages::Shared{ _key, _value }, NetTarget::Others);
 }
 
 void NetworkManager::AddShared(const std::string& _key, const float _amount)
 {
 	if (role == NetRole::Client)
 	{
-		Send("__addreq", { _key, _amount }, NetTarget::Host);
+		Send(NetMessages::AddSharedRequest{ _key, _amount }, NetTarget::Host);
 		return;
 	}
 

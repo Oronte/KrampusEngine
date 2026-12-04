@@ -43,6 +43,9 @@ add_subdirectory(KEngine/Game Game)
 add_subdirectory(KEngine/Ship Ship)
 add_subdirectory(KEngine/Editor Editor)
 
+enable_testing()
+add_subdirectory(Tests Tests)
+
 
 
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT Editor)

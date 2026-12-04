@@ -1,4 +1,6 @@
 #include "EditorContext.h"
+#include "EditorScene.h"
+#include "EditorPanels.h"
 #include "EditorWidgets.h"
 #include "Reflection/Reflection.h"
 #include "Scene/Scene.h"
@@ -12,6 +14,9 @@ using namespace Krampus;
 
 namespace
 {
+	const std::filesystem::path	CLIPBOARD_PATH	= EDITOR_SAVED_DIRECTORY / "_clipboard.ka7";	// kept between sessions
+	const std::filesystem::path	DUPLICATE_PATH	= EDITOR_SAVED_DIRECTORY / "_duplicate.ka7";	// Duplicate leaves the clipboard alone
+
 	constexpr const char*	DRAG_PAYLOAD	= "KRAMPUS_ACTOR";
 	constexpr const char*	DRAG_WIDGET		= "KRAMPUS_WIDGET";
 

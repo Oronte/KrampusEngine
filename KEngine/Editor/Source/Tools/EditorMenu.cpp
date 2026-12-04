@@ -1,4 +1,8 @@
 #include "EditorContext.h"
+#include "EditorScene.h"
+#include "EditorBuild.h"
+#include "EditorTools.h"
+#include "EditorPanels.h"
 #include "EditorSettings.h"
 #include "EditorPlugin.h"
 #include "EditorWidgets.h"

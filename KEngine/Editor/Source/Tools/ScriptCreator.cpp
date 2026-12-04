@@ -1,4 +1,5 @@
 #include "ScriptCreator.h"
+#include "EditorBuild.h"
 #include "Reflection/Reflection.h"
 #include <set>
 

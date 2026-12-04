@@ -12,41 +12,24 @@ void NetworkManager::UpdateClient(const float _dt)
 	if (role == NetRole::Connecting)
 	{
 		connectAge += _dt;
-		if (steamPending)
+		if (pending)
 		{
-			const NetSocket::State _state = steamPending->GetState();
+			const NetSocket::State _state = pending->GetState();
 			if (_state == NetSocket::State::Connected)
 			{
-				server = std::move(steamPending);
+				server = std::move(pending);
 				OnServerConnected();
 			}
 			else if (_state == NetSocket::State::Failed)
 			{
-				LOG_WARNING("Network: could not reach the host through Steam");
-				EndGame("could not reach the host through Steam (is it still hosting?)", true);
-				return;
-			}
-		}
-		else if (connecting.valid() && connecting.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-		{
-			ConnectResult _result = connecting.get();
-			connecting = { };
-			if (_result.status == sf::Socket::Status::Done)
-			{
-				server = std::move(_result.socket);
-				OnServerConnected();
-			}
-			else
-			{
 				LOG_WARNING("Network: could not reach the host");
-				EndGame("could not reach the host (wrong address, not hosting, or a firewall)", true);
+				EndGame("could not reach the host (not hosting anymore, wrong address, or a firewall)", true);
 				return;
 			}
 		}
 
 		if (server) ReadServerSocket();
-		// Steam: finding a route through the relays can take several seconds by itself.
-		if (role == NetRole::Connecting && connectAge > (steamMode ? 20.f : 8.f))
+		if (role == NetRole::Connecting && connectAge > transport->GetConnectTimeout())
 		{
 			LOG_WARNING("Network: the host did not answer");
 			EndGame("the host did not answer", true);
@@ -55,8 +38,6 @@ void NetworkManager::UpdateClient(const float _dt)
 	}
 
 	ReadServerSocket();
-	if (role != NetRole::Client) return;
-	ReadUdp();
 	if (role != NetRole::Client) return;
 
 	silence += _dt;
@@ -75,16 +56,6 @@ void NetworkManager::UpdateClient(const float _dt)
 		_ping << static_cast<std::uint8_t>(PPing) << uptime << pingMs;
 		SendPacket(*server, _ping);
 	}
-
-	// Open the UDP link: tell the host from which port we talk, until it answers.
-	udpTimer += _dt;
-	if (!udpReady && !steamMode && udpTimer >= 0.5f)
-	{
-		udpTimer = 0.f;
-		sf::Packet _hello;
-		_hello << static_cast<std::uint8_t>(PUdpHello) << Magic << static_cast<std::int32_t>(localId);
-		SendUdp(_hello, serverAddress, serverPort);
-	}
 }
 
 void NetworkManager::OnServerConnected()
@@ -101,12 +72,13 @@ void NetworkManager::ReadServerSocket()
 	for (int _i = 0; _i < 64 && server; ++_i)
 	{
 		sf::Packet _packet;
-		const sf::Socket::Status _status = server->receive(_packet);
+		bool _unreliable = false;
+		const sf::Socket::Status _status = server->receive(_packet, _unreliable);
 		if (_status == sf::Socket::Status::Done)
 		{
 			CountReceived(_packet);
 			silence = 0.f;
-			HandleServerPacket(_packet);
+			HandleServerPacket(_packet, _unreliable);
 		}
 		else if (_status == sf::Socket::Status::Disconnected || _status == sf::Socket::Status::Error)
 		{
@@ -124,7 +96,7 @@ void NetworkManager::ReadServerSocket()
 	}
 }
 
-void NetworkManager::HandleServerPacket(sf::Packet& _packet)
+void NetworkManager::HandleServerPacket(sf::Packet& _packet, const bool _unreliable)
 {
 	std::uint8_t _type = 0;
 	if (!(_packet >> _type)) return;
@@ -225,7 +197,7 @@ void NetworkManager::HandleServerPacket(sf::Packet& _packet)
 		NetMessage _message;
 		int _target = ToAll;
 		if (!ReadMessage(_packet, _message, _target)) return;
-		_message.reliable = true;
+		_message.reliable = !_unreliable;
 		Deliver(_message);
 		break;
 	}

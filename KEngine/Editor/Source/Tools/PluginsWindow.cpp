@@ -1,4 +1,5 @@
 #include "EditorPlugin.h"
+#include "EditorBuild.h"
 #include "PluginFiles.h"
 #include "EditorWidgets.h"
 #include "EditorTheme.h"

@@ -5,7 +5,7 @@
 namespace Krampus::NetProtocol
 {
 	inline constexpr std::uint32_t Magic		= 0x4B52414D;	// "KRAM"
-	inline constexpr std::uint32_t Protocol	= 2;
+	inline constexpr std::uint32_t Protocol	= 4;
 
 	// First byte of every packet.
 	enum PacketType : std::uint8_t
@@ -15,11 +15,10 @@ namespace Krampus::NetProtocol
 		PReject		= 3,	// host -> client (TCP): reason
 		PJoined		= 4,	// host -> clients (TCP): id, name
 		PLeft		= 5,	// host -> clients (TCP): id
-		PMessage	= 6,	// both ways, TCP or UDP: sender, target, name, values
+		PMessage	= 6,	// both ways, either channel: sender, target, name, values
 		PPing		= 7,	// client -> host (TCP): time, the ping the client measured last
 		PPong		= 8,	// host -> client (TCP): the same time
-		PUdpHello	= 9,	// client -> host (UDP): magic, id
-		PUdpAck		= 10,	// host -> client (UDP)
+		// 9, 10: the UDP hello / ack of protocol 2, now inside TcpTransport (0xF0 and up are the transport's)
 		PPlayers	= 11,	// host -> clients (TCP): count, then id, name, ping of every player
 		PRename		= 12,	// client -> host (TCP): new name
 		PKick		= 13,	// host -> client (TCP): reason

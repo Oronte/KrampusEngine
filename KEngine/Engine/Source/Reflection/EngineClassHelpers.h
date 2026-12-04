@@ -60,9 +60,9 @@ namespace Krampus::EngineClassHelpers
 
 	// Draw order and debug outline, for the components that are drawn (IDrawable) and/or can outline themselves (IDebuggable).
 	template <typename C>
-	void AddDebugProperty(ClassInfo& _info)
+	PropertyBuilder AddDebugProperty(ClassInfo& _info)
 	{
-		_info.AddAccessor<C, bool>("useDebug",
+		return _info.AddAccessor<C, bool>("useDebug",
 			[](C& _c) { return static_cast<bool>(_c.IsDebugging()); },
 			[](C& _c, const bool& _v) { if (_v) _c.UseDebug(); else _c.DisableDebug(); });
 	}
@@ -72,8 +72,8 @@ namespace Krampus::EngineClassHelpers
 	{
 		_info.AddAccessor<C, int>("zOrder",		// 0 behind, 255 in front
 			[](C& _c) { return static_cast<int>(_c.GetZOrder()); },
-			[](C& _c, const int& _v) { _c.SetZOrder(static_cast<uint8_t>(std::clamp(_v, 0, 255))); }, 0.f, 255.f);
-		AddDebugProperty<C>(_info);
+			[](C& _c, const int& _v) { _c.SetZOrder(static_cast<uint8_t>(std::clamp(_v, 0, 255))); }, 0.f, 255.f).Tooltip("Draw order: 0 is drawn behind, 255 in front. Same value: the order of creation.");
+		AddDebugProperty<C>(_info).Tooltip("Draws a debug outline of this component in the Viewport (Debug builds only, in the editor too).");
 	}
 
 	// The "shape" property of the components that have one: 0 rectangle, 1 circle, 2 polygon (saved in scenes: never reorder).
@@ -99,25 +99,19 @@ namespace Krampus::EngineClassHelpers
 		// First: size and radius only make sense once the shape type is right when a scene is loaded.
 		_info.AddAccessor<C, int>("shape",		// 0 rectangle, 1 circle, 2 polygon
 			[](C& _c) { return ShapeToInt(_c.GetShapeType()); },
-			[](C& _c, const int& _v) { _c.GetShapeObject()->SetShapeType(IntToShape(_v)); }, 0.f, 2.f);
-		_info.SetLastPropertyType(PropertyType::Enum, ShapeNames());
+			[](C& _c, const int& _v) { _c.GetShapeObject()->SetShapeType(IntToShape(_v)); }, 0.f, 2.f).Tooltip("Rectangle, circle, or a polygon made in the Shape Editor (Content/Shapes).").Type(PropertyType::Enum, ShapeNames());
 		_info.AddAccessor<C, std::string>("polygon",
 			[](C& _c) { return _c.GetShapeObject()->GetPolygonName(); },
-			[](C& _c, const std::string& _v) { if (_c.GetShapeType() == ShapeType::Polygon) _c.GetShapeObject()->SetPolygon(_v); });
-		_info.SetLastPropertyType(PropertyType::Shape);
-		_info.SetLastPropertyVisible<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Polygon; });	// polygon
+			[](C& _c, const std::string& _v) { if (_c.GetShapeType() == ShapeType::Polygon) _c.GetShapeObject()->SetPolygon(_v); }).Tooltip("The polygon shape (Content/Shapes), edited in Tools > Shape Editor.").Type(PropertyType::Shape).VisibleIf<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Polygon; });	// polygon
 		_info.AddAccessor<C, FVector2>("size",
 			[](C& _c) { return _c.GetShapeType() == ShapeType::Rectangle ? _c.GetSize() : FVector2(); },
-			[](C& _c, const FVector2& _v) { if (_c.GetShapeType() == ShapeType::Rectangle) _c.SetSize(_v); });
-		_info.SetLastPropertyVisible<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Rectangle; });	// size
+			[](C& _c, const FVector2& _v) { if (_c.GetShapeType() == ShapeType::Rectangle) _c.SetSize(_v); }).Tooltip("Width and height in pixels, before the scale of the owner.").VisibleIf<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Rectangle; });	// size
 		_info.AddAccessor<C, float>("radius",
 			[](C& _c) { return _c.GetShapeType() == ShapeType::Circle ? static_cast<float>(_c.GetRadius()) : 0.f; },
-			[](C& _c, const float& _v) { if (_c.GetShapeType() == ShapeType::Circle) _c.SetRadius(_v); }, 0.f, 0.f);
-		_info.SetLastPropertyVisible<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Circle; });	// radius
+			[](C& _c, const float& _v) { if (_c.GetShapeType() == ShapeType::Circle) _c.SetRadius(_v); }, 0.f, 0.f).Tooltip("Radius of the circle in pixels, before the scale of the owner.").VisibleIf<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Circle; });	// radius
 		_info.AddAccessor<C, int>("pointCount",
 			[](C& _c) { return _c.GetShapeType() == ShapeType::Circle ? static_cast<int>(_c.GetPointCount()) : 0; },
-			[](C& _c, const int& _v) { if (_c.GetShapeType() == ShapeType::Circle) _c.SetPointCount(static_cast<size_t>(std::max(3, _v))); });
-		_info.SetLastPropertyVisible<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Circle; });	// pointCount
+			[](C& _c, const int& _v) { if (_c.GetShapeType() == ShapeType::Circle) _c.SetPointCount(static_cast<size_t>(std::max(3, _v))); }).Tooltip("Number of points of the circle outline: more points, rounder circle.").VisibleIf<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Circle; });	// pointCount
 		_info.AddAccessor<C, std::string>("texture",
 			[](C& _c) { return TextureToString(*_c.GetShapeObject()); },
 			[](C& _c, const std::string& _v)
@@ -129,8 +123,7 @@ namespace Krampus::EngineClassHelpers
 				const Bool _repeated = _c.GetShapeObject()->GetTextureRef().IsRepeated();
 				_c.SetTexture(_path, _type, IRect(), _repeated, _smooth);
 				_c.GetShapeObject()->GetShape()->SetTexture(&_c.GetShapeObject()->GetTextureRef(), true);
-			});
-		_info.SetLastPropertyType(PropertyType::Texture);
+			}).Tooltip("The picture drawn on the shape (Content/Textures).").Type(PropertyType::Texture);
 
 		// Which part of the picture the shape shows (position and size in pixels of the picture), and how the picture is filtered.
 		// Smooth and repeated belong to the picture itself: every shape that uses the same file shares them.
@@ -141,7 +134,7 @@ namespace Krampus::EngineClassHelpers
 				IRect _rect = _c.GetShapeObject()->GetShape()->GetTextureRect();
 				_rect.SetPosition(IVector2(static_cast<int>(_v.x), static_cast<int>(_v.y)));
 				_c.GetShapeObject()->GetShape()->SetTextureRect(_rect);
-			});
+			}).Tooltip("Top-left corner (pixels of the picture) of the part of the picture shown. Animations change it.");
 		_info.AddAccessor<C, FVector2>("textureRectSize",
 			[](C& _c) { return FVector2(static_cast<float>(_c.GetShapeObject()->GetShape()->GetTextureRect().GetSize().x), static_cast<float>(_c.GetShapeObject()->GetShape()->GetTextureRect().GetSize().y)); },
 			[](C& _c, const FVector2& _v)
@@ -149,17 +142,17 @@ namespace Krampus::EngineClassHelpers
 				IRect _rect = _c.GetShapeObject()->GetShape()->GetTextureRect();
 				_rect.SetSize(IVector2(std::max(1, static_cast<int>(_v.x)), std::max(1, static_cast<int>(_v.y))));
 				_c.GetShapeObject()->GetShape()->SetTextureRect(_rect);
-			});
+			}).Tooltip("Size (pixels of the picture) of the part of the picture shown. Animations change it.");
 		_info.AddAccessor<C, bool>("isSmooth",
 			[](C& _c) { return static_cast<bool>(_c.GetShapeObject()->GetTextureRef().IsSmooth()); },
-			[](C& _c, const bool& _v) { _c.GetShapeObject()->GetTextureRef().SetSmooth(_v); });
+			[](C& _c, const bool& _v) { _c.GetShapeObject()->GetTextureRef().SetSmooth(_v); }).Tooltip("Smooths the picture when it is scaled (off: sharp pixels, for pixel art). Shared by every user of this file.");
 		_info.AddAccessor<C, bool>("isRepeated",
 			[](C& _c) { return static_cast<bool>(_c.GetShapeObject()->GetTextureRef().IsRepeated()); },
-			[](C& _c, const bool& _v) { _c.GetShapeObject()->GetTextureRef().SetRepeated(_v); });
+			[](C& _c, const bool& _v) { _c.GetShapeObject()->GetTextureRef().SetRepeated(_v); }).Tooltip("Repeats the picture when the shown part is bigger than it (tiling). Shared by every user of this file.");
 		// Multiplies the picture (white: as it is); a tint for placeholder textures.
 		_info.AddAccessor<C, Color>("color",
 			[](C& _c) { return _c.GetShapeObject()->GetShape()->GetFillColor(); },
-			[](C& _c, const Color& _v) { _c.GetShapeObject()->GetShape()->SetFillColor(_v); });
+			[](C& _c, const Color& _v) { _c.GetShapeObject()->GetShape()->SetFillColor(_v); }).Tooltip("Multiplies the picture: white shows it as it is. Also tints placeholder textures; alpha = opacity.");
 		AddDrawableProperties<C>(_info);
 	}
 
@@ -170,13 +163,11 @@ namespace Krampus::EngineClassHelpers
 	{
 		_info.AddAccessor<C, std::string>("animations",
 			[](C& _c) { return AnimationClips::Encode(_c.clips); },
-			[](C& _c, const std::string& _v) { _c.clips = AnimationClips::Decode(_v); _c.ApplyClips(); });
-		_info.SetLastPropertyVisible<C>([](C&) { return false; });
+			[](C& _c, const std::string& _v) { _c.clips = AnimationClips::Decode(_v); _c.ApplyClips(); }).Tooltip("The animation clips (frames of the sprite sheet), edited in the Animation Editor.").VisibleIf<C>([](C&) { return false; });
 		_info.AddAccessor<C, std::string>("startAnimation",		// drawn as a list of the clips by the Inspector
 			[](C& _c) { return _c.startAnimation; },
-			[](C& _c, const std::string& _v) { _c.startAnimation = String(_v); _c.ApplyClips(); });
-		_info.SetLastPropertyVisible<C>([](C&) { return false; });
-		_info.AddProperty<C, Bool>("playOnBeginPlay", &C::playOnBeginPlay);
+			[](C& _c, const std::string& _v) { _c.startAnimation = String(_v); _c.ApplyClips(); }).Tooltip("The clip shown first.").VisibleIf<C>([](C&) { return false; });
+		_info.AddProperty<C, Bool>("playOnBeginPlay", &C::playOnBeginPlay).Tooltip("Starts playing the start animation when the game starts.");
 	}
 
 	// Start / Stop / Pause / Resume of the three animation components.
@@ -200,53 +191,51 @@ namespace Krampus::EngineClassHelpers
 				const bool _ttf = _v.size() > 4 && (_v.compare(_v.size() - 4, 4, ".ttf") == 0 || _v.compare(_v.size() - 4, 4, ".TTF") == 0);
 				const bool _hasExtension = _v.size() > 4 && _v[_v.size() - 4] == '.';
 				_c.SetFont(String(_hasExtension ? _v.substr(0, _v.size() - 4) : _v), _ttf ? FontExtensionType::TTF : FontExtensionType::OTF);
-			});
-		_info.SetLastPropertyType(PropertyType::Font);
+			}).Tooltip("The font (Content/Fonts, .ttf or .otf).").Type(PropertyType::Font);
 		_info.AddAccessor<C, std::string>("text",
 			[](C& _c) { return _c.GetString(); },
-			[](C& _c, const std::string& _v) { _c.SetString(_v); });
+			[](C& _c, const std::string& _v) { _c.SetString(_v); }).Tooltip("The text shown.");
 		_info.AddAccessor<C, int>("characterSize",
 			[](C& _c) { return static_cast<int>(_c.GetCharacterSize()); },
-			[](C& _c, const int& _v) { _c.SetCharacterSize(static_cast<unsigned int>(std::max(1, _v))); });
+			[](C& _c, const int& _v) { _c.SetCharacterSize(static_cast<unsigned int>(std::max(1, _v))); }).Tooltip("Height of the letters, in pixels.");
 		_info.AddAccessor<C, Color>("fillColor",
 			[](C& _c) { return Color(_c.GetFillColor()); },
-			[](C& _c, const Color& _v) { _c.SetFillColor(_v); });
+			[](C& _c, const Color& _v) { _c.SetFillColor(_v); }).Tooltip("Color of the letters.");
 		_info.AddAccessor<C, Color>("outlineColor",
 			[](C& _c) { return Color(_c.GetOutlineColor()); },
-			[](C& _c, const Color& _v) { _c.SetOutlineColor(_v); });
+			[](C& _c, const Color& _v) { _c.SetOutlineColor(_v); }).Tooltip("Color of the outline around the letters (needs outlineThickness > 0).");
 		_info.AddAccessor<C, float>("outlineThickness",
 			[](C& _c) { return static_cast<float>(_c.GetOutlineThickness()); },
-			[](C& _c, const float& _v) { _c.SetOutlineThickness(_v); });
+			[](C& _c, const float& _v) { _c.SetOutlineThickness(_v); }).Tooltip("Thickness of the outline around the letters, in pixels (0: none).");
 		_info.AddAccessor<C, float>("letterSpacing",
 			[](C& _c) { return static_cast<float>(_c.GetLetterSpacing()); },
-			[](C& _c, const float& _v) { _c.SetLetterSpacing(_v); });
+			[](C& _c, const float& _v) { _c.SetLetterSpacing(_v); }).Tooltip("Space between the letters (1 = normal).");
 		_info.AddAccessor<C, float>("lineSpacing",
 			[](C& _c) { return static_cast<float>(_c.GetLineSpacing()); },
-			[](C& _c, const float& _v) { _c.SetLineSpacing(_v); });
+			[](C& _c, const float& _v) { _c.SetLineSpacing(_v); }).Tooltip("Space between the lines (1 = normal).");
 		_info.AddAccessor<C, int>("style",		// Bold, Italic, Underlined, StrikeThrough (SFML's bits 0 to 3)
 			[](C& _c) { return static_cast<int>(static_cast<unsigned int>(_c.GetStyle())); },
-			[](C& _c, const int& _v) { _c.SetStyle(static_cast<unsigned int>(_v & 15)); });
-		_info.SetLastPropertyType(PropertyType::Flags, { "Bold", "Italic", "Underlined", "StrikeThrough" });
+			[](C& _c, const int& _v) { _c.SetStyle(static_cast<unsigned int>(_v & 15)); }).Tooltip("Bold, italic, underlined, struck through (any mix).").Type(PropertyType::Flags, { "Bold", "Italic", "Underlined", "StrikeThrough" });
 		_info.AddAccessor<C, FVector2>("origin",	// the point of the text that sits on the owner's position
 			[](C& _c) { return _c.GetOrigin(); },
-			[](C& _c, const FVector2& _v) { _c.SetOrigin(_v); });
+			[](C& _c, const FVector2& _v) { _c.SetOrigin(_v); }).Tooltip("The point of the text (pixels from its top-left corner) placed on the owner's position.");
 		AddDrawableProperties<C>(_info);
 	}
 
 	// A setting that is stored in the section and applied right away to the running engine.
 	template <typename C, typename T>
-	void AddLive(ClassInfo& _info, const char* _name, T C::* _member, const float& _min = 0.f, const float& _max = 0.f)
+	PropertyBuilder AddLive(ClassInfo& _info, const char* _name, T C::* _member, const float& _min = 0.f, const float& _max = 0.f)
 	{
-		_info.AddAccessor<C, T>(_name,
+		return _info.AddAccessor<C, T>(_name,
 			[_member](C& _c) { return _c.*_member; },
 			[_member](C& _c, const T& _v) { _c.*_member = _v; _c.Apply(); }, _min, _max);
 	}
 
 	// A Logger flag: the value lives in a static field of Logger.
-	inline void AddLoggerFlag(ClassInfo& _info, const char* _name, Bool& _field)
+	inline PropertyBuilder AddLoggerFlag(ClassInfo& _info, const char* _name, Bool& _field)
 	{
 		Bool* _pointer = &_field;
-		_info.AddAccessor<LoggerSettings, bool>(_name,
+		return _info.AddAccessor<LoggerSettings, bool>(_name,
 			[_pointer](LoggerSettings&) { return static_cast<bool>(*_pointer); },
 			[_pointer](LoggerSettings&, const bool& _v) { *_pointer = _v; });
 	}
@@ -307,12 +296,10 @@ namespace Krampus::EngineClassHelpers
 	{
 		_info.AddAccessor<C, std::string>("shader",
 			[](C& _c) { return _c.material.shader; },
-			[](C& _c, const std::string& _v) { _c.material.shader = _v; });
-		_info.SetLastPropertyVisible<C>([](C&) { return false; });
+			[](C& _c, const std::string& _v) { _c.material.shader = _v; }).Tooltip("The shader of the material (Content/Shaders). Picked in the Material section.").VisibleIf<C>([](C&) { return false; });
 		_info.AddAccessor<C, std::string>("shaderParams",
 			[](C& _c) { return _c.material.EncodeValues(); },
-			[](C& _c, const std::string& _v) { _c.material.DecodeValues(_v); });
-		_info.SetLastPropertyVisible<C>([](C&) { return false; });
+			[](C& _c, const std::string& _v) { _c.material.DecodeValues(_v); }).Tooltip("Values of the shader parameters (edited in the Material section).").VisibleIf<C>([](C&) { return false; });
 		_info.AddFunction<C, std::string>("SetShader", [](C& _c, const std::string& _name) { _c.material.shader = _name; });
 		// "name=value" (amount=1, tint=1, 0, 0, 1): one argument only for the event lists.
 		_info.AddFunction<C, std::string>("SetShaderParam", [](C& _c, const std::string& _text)
@@ -325,9 +312,9 @@ namespace Krampus::EngineClassHelpers
 
 	// A value of ParticleSettings shown in the Inspector (the settings are a struct of the component, not members of it).
 	template <typename T>
-	void AddParticleProperty(ClassInfo& _info, const char* _name, T ParticleSettings::* _member, const float _min = 0.f, const float _max = 0.f)
+	PropertyBuilder AddParticleProperty(ClassInfo& _info, const char* _name, T ParticleSettings::* _member, const float _min = 0.f, const float _max = 0.f)
 	{
-		_info.AddAccessor<ParticleComponent, T>(_name,
+		return _info.AddAccessor<ParticleComponent, T>(_name,
 			[_member](ParticleComponent& _c) { return _c.Settings().*_member; },
 			[_member](ParticleComponent& _c, const T& _v) { _c.Settings().*_member = _v; }, _min, _max);
 	}
@@ -341,18 +328,6 @@ namespace Krampus::EngineClassHelpers
 	void RegisterMovementClasses();
 	void RegisterJointClasses();	// EngineClassesJoints.cpp
 	void RegisterForceClasses();	// EngineClassesForces.cpp
-	void RegisterTooltips();	// last: the help of every property (EngineClassesTooltips.cpp)
-
-	/// <summary>One tooltip: { "Class|Class2", "property", "text" } ("*" = generic). See EngineClassesTooltips.cpp.</summary>
-	struct TooltipEntry
-	{
-		const char*	classes;
-		const char*	property;
-		const char*	text;
-	};
-	std::span<const TooltipEntry> MovementTooltips();	// EngineClassesTooltipsMovement.cpp
-	std::span<const TooltipEntry> JointTooltips();		// EngineClassesJoints.cpp
-	std::span<const TooltipEntry> ForceTooltips();		// EngineClassesForces.cpp
 	void RegisterEffectClasses();
 	void RegisterWidgetClasses();
 	void RegisterFunctionClasses();

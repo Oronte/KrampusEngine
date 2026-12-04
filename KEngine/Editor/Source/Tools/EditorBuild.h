@@ -1,0 +1,37 @@
+#pragma once
+#include "EditorContext.h"
+
+// Builds: Compile, Package (Ship), and the Visual Studio solution (Compile.cpp, VisualStudio.cpp).
+namespace Krampus
+{
+	// Compile button (Compile.cpp): builds EditorModule in the background, messages go to the Console.
+	void StartCompile();
+
+	/// <summary>
+	/// Asks where to write the game (a folder picker, Settings > Ship > packageFolder), then builds the engine and the game in Ship
+	/// mode and gathers the game to give away (launcher, Binaries, Content) in GetPackageDirectory(). Same background build as Compile.
+	/// </summary>
+	void StartShip(EditorContext& _context);
+	bool IsShipping();	// the build in progress is a package
+	/// <returns>Where the package goes: <packageFolder, or Binaries/windows-x64/Ship/Package>/<gameName> (KEngine/CMake/Package.cmake does the same).</returns>
+	std::filesystem::path GetPackageDirectory(const EditorContext& _context);
+	bool IsCompiling();
+	void PumpCompile();	// every frame
+
+	// Visual Studio (VisualStudio.cpp): the solution is how the game is compiled; the editor then reloads it by itself.
+
+	/// <summary>
+	/// Opens the solution in Visual Studio (generated, or updated with the newest scripts, by CMake first) and, if given, a source file of it.
+	/// </summary>
+	void OpenSolution(const std::filesystem::path& _file = { });
+
+	/// <summary>
+	/// Adds to the solution the scripts created since it was generated, and with _force drops the deleted ones (does not wait; does nothing if there is no solution yet).
+	/// </summary>
+	void RefreshSolution(const bool& _force = false);
+
+	/// <summary>
+	/// Runs CMake (and waits) if scripts were added or removed since the solution was generated, so that the next build sees them.
+	/// </summary>
+	void PrepareSolutionForBuild();
+}

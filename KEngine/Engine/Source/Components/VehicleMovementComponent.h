@@ -242,7 +242,6 @@ namespace Krampus
 		void BuildWheels();
 		void ParseSettings();
 		void SpawnWheelVisuals();
-		bool IsRemote();
 		bool IsSideView() const { return static_cast<VehicleType>(vehicleType) == VehicleType::SideView; }
 		class PhysicsComponent* Chassis() const;
 		void ReadDefaultInput();

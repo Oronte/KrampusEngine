@@ -1,11 +1,12 @@
 #pragma once
 #include <SFML/Network.hpp>
+#include <memory>
 
 namespace Krampus
 {
 	/// <summary>
-	/// One reliable connection to a player, whatever carries it: an SFML TCP socket or a Steam connection (SteamNet.cpp).
-	/// The calls look like the ones of sf::TcpSocket so the host and the client code do not care which one they talk to.
+	/// One connection to a player, whatever carries it: TCP + UDP (TcpTransport.cpp), Steam (SteamNet.cpp) or memory (tests).
+	/// A reliable channel (in order, never lost) and, when the transport has one, an unreliable one (positions).
 	/// </summary>
 	class NetSocket
 	{
@@ -14,31 +15,45 @@ namespace Krampus
 
 		virtual ~NetSocket() = default;
 
-		/// <summary>Sends a whole packet (reliable, in order).</summary>
+		/// <summary>Sends a whole packet (reliable, in order). Partial when the buffer is full: call again with the same packet.</summary>
 		virtual sf::Socket::Status send(sf::Packet& _packet) = 0;
 
-		/// <summary>Takes the next packet if one arrived. NotReady when there is none, Disconnected when the other side left.</summary>
-		virtual sf::Socket::Status receive(sf::Packet& _packet) = 0;
+		/// <summary>
+		/// Takes the next packet if one arrived, from either channel (_unreliable tells which).
+		/// NotReady when there is none, Disconnected when the other side left.
+		/// </summary>
+		virtual sf::Socket::Status receive(sf::Packet& _packet, bool& _unreliable) = 0;
 
 		virtual void disconnect() = 0;
 		virtual void setBlocking(bool) { }
 
-		/// <summary>A packet that may get lost (positions). False when this connection has no such channel (TCP uses the UDP socket instead).</summary>
+		/// <summary>A packet that may get lost (positions). False when the unreliable channel is not open: send it reliably instead.</summary>
 		virtual bool sendUnreliable(const sf::Packet&) { return false; }
 
-		virtual bool IsSteam() const { return false; }
+		/// <returns>True when sendUnreliable can be used (TCP: once the UDP link answered).</returns>
+		virtual bool HasUnreliable() const { return false; }
+
+		/// <summary>A connection being made (Join) is Connecting until it is Connected or Failed.</summary>
 		virtual State GetState() { return State::Connected; }
 	};
 
-	/// <summary>A TCP connection. tcp is public: the listener accepts into it and the client connects with it.</summary>
-	class TcpNetSocket final : public NetSocket
+	/// <summary>
+	/// What carries the connections of a game: hands the host the clients that connected (Accept) and runs what the sockets share
+	/// (the UDP socket of TcpTransport). Made by Host / HostSteam / Join / JoinSteam, kept by the NetworkManager until Disconnect,
+	/// destroyed after its sockets. The NetworkManager never knows which transport it holds.
+	/// </summary>
+	class NetTransport
 	{
 	public:
-		sf::TcpSocket tcp;
+		virtual ~NetTransport() = default;
 
-		sf::Socket::Status send(sf::Packet& _packet) override { return tcp.send(_packet); }
-		sf::Socket::Status receive(sf::Packet& _packet) override { return tcp.receive(_packet); }
-		void disconnect() override { tcp.disconnect(); }
-		void setBlocking(const bool _blocking) override { tcp.setBlocking(_blocking); }
+		/// <returns>Host: the next client that connected, or nullptr.</returns>
+		virtual std::unique_ptr<NetSocket> Accept() { return nullptr; }
+
+		/// <summary>Every frame, before the sockets are read.</summary>
+		virtual void Update(float /*_dt*/) { }
+
+		/// <returns>Seconds a client waits for the host (connection and Welcome) before giving up.</returns>
+		virtual float GetConnectTimeout() const { return 8.f; }
 	};
 }

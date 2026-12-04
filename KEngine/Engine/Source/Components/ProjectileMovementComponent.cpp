@@ -1,4 +1,4 @@
-#include "MovementInternal.h"
+#include "MovementBody.h"
 #include "Actors/Actor.h"
 #include "Components/GameplayTagComponent.h"
 #include "Components/PhysicsComponent.h"
@@ -10,6 +10,7 @@
 
 using namespace Krampus;
 using namespace Krampus::MovementInternal;
+using Krampus::MovementBody;
 
 ProjectileMovementComponent::ProjectileMovementComponent(Actor* _owner)
 	: Component(_owner)
@@ -46,7 +47,7 @@ void ProjectileMovementComponent::StartSimulation()
 	bounceCount = 0;
 	pendingForce = FVector2();
 	lastHit = RaycastHitInfo();
-	PrepareBody();
+	MovementBody::MakeKinematic(GetOwner(), "ProjectileMovementComponent");	// a dynamic body would also be moved by box2d and fight it
 	UpdateHomingTarget();
 	FaceVelocity();
 }
@@ -67,17 +68,6 @@ void ProjectileMovementComponent::StopSimulating(const RaycastHitInfo& _hit)
 	onProjectileStop.Broadcast(_hit);
 	onStopCalls.Invoke(this);
 	if (destroyOnStop && !GetOwner()->IsPendingDestroy()) GetOwner()->Destroy();
-}
-
-void ProjectileMovementComponent::PrepareBody()
-{
-	// The projectile moves the actor: a dynamic body would also be moved by box2d (gravity, contacts) and fight it.
-	if (PhysicsComponent* _body = GetOwner()->GetComponent<PhysicsComponent>(); _body && _body->GetBodyType() == 2)
-	{
-		_body->SetKinematic();
-		_body->SetLinearVelocity(FVector2());
-		LOG(VerbosityType::Verbose, "ProjectileMovementComponent: the body of \"" + GetOwner()->GetName() + "\" is made kinematic (the projectile moves it)");
-	}
 }
 
 // ---- Velocity
@@ -137,11 +127,6 @@ FVector2 ProjectileMovementComponent::ComputeAcceleration() const
 		if (_toTarget.LengthSquared() > 1e-4f) _acceleration += _toTarget.Normalized() * homingAccelerationMagnitude;
 	}
 	return Constrain(_acceleration);
-}
-
-CollisionChannel ProjectileMovementComponent::Channels() const
-{
-	return static_cast<CollisionChannel>(static_cast<std::uint64_t>(static_cast<std::uint32_t>(collisionChannels)));
 }
 
 Float ProjectileMovementComponent::SimulationTimeStep(const Float& _remaining, const int& _iterations) const
@@ -214,37 +199,31 @@ void ProjectileMovementComponent::FaceVelocity()
 }
 
 
-RaycastHitInfo ProjectileMovementComponent::Sweep(const FVector2& _start, const FVector2& _delta, Float& _fraction) const
+MovementBody ProjectileMovementComponent::Body() const
 {
-	const SweepSetup _setup = MakeSetup(GetOwner(), ignoredActor, Channels(), useOwnerShape, collisionRadius, _start);
-	SweepQuery _query = _setup.query;
-	return Cast(GetLevel()->GetWorldPhysics().GetPhysicsWorldID(), _setup.filter, _query, _setup.proxies, _start, _delta, _fraction);
+	MovementBody _body(GetOwner(), collisionChannels);
+	_body.ignore = ignoredActor;
+	_body.useOwnerShape = useOwnerShape;
+	_body.radius = collisionRadius;
+	return _body;
 }
 
 bool ProjectileMovementComponent::Depenetrate(const FVector2& _delta, RaycastHitInfo& _hit)
 {
 	// Unreal's ResolvePenetration: box2d's casts miss what they start inside of (a wall moved into the projectile, a spawn in a
 	// wall), so the projectile is first pushed out. Moving into what it was inside of is a hit.
-	Actor* _owner = GetOwner();
-	const b2WorldId _world = GetLevel()->GetWorldPhysics().GetPhysicsWorldID();
 	bool _blocked = false;
-	for (int _pass = 0; _pass < 4; ++_pass)
+	Body().Depenetrate([&](const MovementBody::Penetration& _penetration)
 	{
-		const FVector2 _position = _owner->GetPosition();
-		const Penetration _penetration = FindPenetration(_world, MakeSetup(_owner, ignoredActor, Channels(), useOwnerShape, collisionRadius, _position), _position);
-		if (!_penetration.found) break;
-		_owner->SetPosition(_position + _penetration.normal * (_penetration.depth + SKIN));
-		if (!_blocked && _delta.Dot(_penetration.normal) < 0.f)
-		{
-			_blocked = true;
-			_hit = RaycastHitInfo();
-			_hit.hit = true;
-			_hit.point = _penetration.point;
-			_hit.normal = _penetration.normal;
-			_hit.component = static_cast<PhysicsComponent*>(b2Body_GetUserData(b2Shape_GetBody(_penetration.shape)));
-			_hit.actor = _hit.component ? _hit.component->GetOwner() : nullptr;
-		}
-	}
+		if (_blocked || _delta.Dot(_penetration.normal) >= 0.f) return;
+		_blocked = true;
+		_hit = RaycastHitInfo();
+		_hit.hit = true;
+		_hit.point = _penetration.point;
+		_hit.normal = _penetration.normal;
+		_hit.component = _penetration.component;
+		_hit.actor = _hit.component ? _hit.component->GetOwner() : nullptr;
+	});
 	return _blocked;
 }
 
@@ -359,13 +338,12 @@ void ProjectileMovementComponent::Tick(const Float& _deltaTime)
 			}
 		}
 
-		const FVector2 _start = _owner->GetPosition();
 		Float _fraction = 1.f;
-		const RaycastHitInfo _hit = sweepCollision ? Sweep(_start, _delta, _fraction) : RaycastHitInfo();
-		if (!_hit.hit) _owner->SetPosition(_start + _delta);
-		else
+		RaycastHitInfo _hit;
+		if (sweepCollision) _hit = Body().Move(_delta, _fraction);
+		else _owner->SetPosition(_owner->GetPosition() + _delta);
+		if (_hit.hit)
 		{
-			_owner->SetPosition(_start + _delta * _fraction + _hit.normal * SKIN);
 			_remaining += _step * (1.f - _fraction);	// the time after the hit is used by the next iteration
 			velocity = LimitVelocity(Constrain(_oldVelocity + _acceleration * (_step * _fraction)));
 			if (!HandleHit(_hit, _acceleration, _step)) break;
@@ -375,7 +353,7 @@ void ProjectileMovementComponent::Tick(const Float& _deltaTime)
 		if (sliding)
 		{
 			Float _groundFraction = 1.f;
-			if (!Sweep(_owner->GetPosition(), slideNormal * -GROUND_PROBE, _groundFraction).hit) sliding = false;	// off the edge: it falls
+			if (!Body().Sweep(_owner->GetPosition(), slideNormal * -GROUND_PROBE, _groundFraction).hit) sliding = false;	// off the edge: it falls
 			else if (velocity.Length() < bounceVelocityStopSimulatingThreshold) { StopSimulating(lastHit); break; }
 		}
 	}
@@ -389,11 +367,10 @@ ProjectilePath ProjectileMovementComponent::PredictPath(Level* _level, const FVe
 	return Predict(_start, _velocity, _gravity, _time, _step, [&](const FVector2& _from, const FVector2& _delta, Float& _fraction)
 	{
 		if (!_level) { _fraction = 1.f; return RaycastHitInfo(); }
-		SweepQuery _query;
-		_query.ignore = _ignore;
-		std::vector<b2ShapeProxy> _proxies;
-		if (_radius > 0.f) _proxies.push_back(CircleProxy(_from, _radius));
-		return Cast(_level->GetWorldPhysics().GetPhysicsWorldID(), MakeQueryFilter(CollisionChannel::All, _channels), _query, _proxies, _from, _delta, _fraction);
+		MovementBody _body(_level->GetWorldPhysics().GetPhysicsWorldID(), _channels);
+		_body.ignore = _ignore;
+		_body.radius = _radius;
+		return _body.Sweep(_from, _delta, _fraction);
 	});
 }
 
@@ -464,7 +441,7 @@ void ProjectileMovementComponent::DrawDebug()
 	const ProjectilePath _path = Predict(_position, _velocity, _acceleration, debugPredictionTime, 1.f / 30.f,
 		[&](const FVector2& _from, const FVector2& _delta, Float& _fraction)
 		{
-			return sweepCollision ? Sweep(_from, _delta, _fraction) : (_fraction = 1.f, RaycastHitInfo());
+			return sweepCollision ? Body().Sweep(_from, _delta, _fraction) : (_fraction = 1.f, RaycastHitInfo());
 		});
 	for (size_t _i = 1; _i < _path.points.size(); ++_i)
 		Debug::DrawDebugSegment(_level, _path.points[_i - 1], _path.points[_i], Color(255, 150, 40, 255));

@@ -48,7 +48,7 @@ void NetworkManager::UpdateDiscovery(const float _dt)
 
 			sf::Packet _answer;
 			_answer << static_cast<std::uint8_t>(PLanAnswer) << Magic << Protocol << gameName << playerName
-				<< static_cast<std::uint16_t>(listener.getLocalPort()) << static_cast<std::int32_t>(GetPlayerCount())
+				<< static_cast<std::uint16_t>(hostPort) << static_cast<std::int32_t>(GetPlayerCount())
 				<< static_cast<std::int32_t>(maxClients + 1) << session;
 			stats.bytesSent += _answer.getDataSize();
 			++stats.packetsSent;

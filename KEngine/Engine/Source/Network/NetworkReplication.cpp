@@ -1,4 +1,5 @@
 #include "NetworkManager.h"
+#include "NetMessages.h"
 #include "Core/Engine.h"
 #include "Actors/Actor.h"
 #include "Components/NetworkSyncComponent.h"
@@ -6,9 +7,8 @@
 #include "Managers/LevelManager.h"
 #include "Reflection/Reflection.h"
 
-// The part of the NetworkManager that makes actors exist on every machine: states ("__sync"), creation ("__spawn"), removal ("__despawn"),
-// function calls on actors ("__rpc") and the shared values ("__shared"). These messages have names that start with "__": they are handled
-// here and never reach the game's subscribers.
+// The part of the NetworkManager that makes actors exist on every machine: states, creation, removal, function calls on actors and the
+// shared values. Its messages (NetMessages.h) have names that start with "__": they are handled here and never reach the game's subscribers.
 
 using namespace Krampus;
 
@@ -31,61 +31,45 @@ NetworkSyncComponent* NetworkManager::FindSynced(const int _networkId) const
 	return _found == synced.end() ? nullptr : _found->second;
 }
 
-bool NetworkManager::HandleInternal(const NetMessage& _message)
+void NetworkManager::RegisterInternal()
 {
-	if (!_message.name.starts_with("__")) return false;
-
-	if (_message.name == "__sync")
-	{
-		if (NetworkSyncComponent* _component = FindSynced(_message.Int(0)))
-			_component->ReceiveState(_message);
-	}
-	else if (_message.name == "__spawn")			// host -> clients: id, class, owner, x, y
-	{
-		if (role == NetRole::Client && !FindSynced(_message.Int(0)))
-			CreateNetworkedActor(_message.Int(0), _message.String(1), _message.Int(2), FVector2(_message.Float(3), _message.Float(4)));
-	}
-	else if (_message.name == "__spawnreq")		// client -> host: class, x, y
-	{
-		if (role == NetRole::Host)
-			SpawnFor(_message.sender, _message.String(0), FVector2(_message.Float(1), _message.Float(2)));
-	}
-	else if (_message.name == "__despawn")			// host -> clients: id
-	{
-		if (role == NetRole::Client)
-			if (NetworkSyncComponent* _component = FindSynced(_message.Int(0)))
-				_component->GetOwner()->Destroy();
-	}
-	else if (_message.name == "__despawnreq")		// client -> host: id (only its own actors)
-	{
-		if (role == NetRole::Host)
+	OnInternal<NetMessages::Sync>([this](const NetMessages::Sync& _sync, const NetMessage&)
 		{
-			const int _id = _message.Int(0);
-			const auto _record = std::find_if(spawned.begin(), spawned.end(), [&](const SpawnRecord& _r) { return _r.id == _id; });
-			if (_record != spawned.end() && _record->owner == _message.sender) Despawn(_id);
+			if (NetworkSyncComponent* _component = FindSynced(_sync.id)) _component->ReceiveState(_sync);
+		});
+	OnInternal<NetMessages::Spawn>([this](const NetMessages::Spawn& _spawn, const NetMessage&)
+		{
+			if (role == NetRole::Client && !FindSynced(_spawn.id)) CreateNetworkedActor(_spawn.id, _spawn.className, _spawn.owner, _spawn.position);
+		});
+	OnInternal<NetMessages::SpawnRequest>([this](const NetMessages::SpawnRequest& _request, const NetMessage& _message)
+		{
+			if (role == NetRole::Host) SpawnFor(_message.sender, _request.className, _request.position);
+		});
+	OnInternal<NetMessages::Despawn>([this](const NetMessages::Despawn& _despawn, const NetMessage&)
+		{
+			if (role == NetRole::Client)
+				if (NetworkSyncComponent* _component = FindSynced(_despawn.id)) _component->GetOwner()->Destroy();
+		});
+	OnInternal<NetMessages::DespawnRequest>([this](const NetMessages::DespawnRequest& _request, const NetMessage& _message)
+		{
+			if (role != NetRole::Host) return;
+			const auto _record = std::find_if(spawned.begin(), spawned.end(), [&](const SpawnRecord& _r) { return _r.id == _request.id; });
+			if (_record != spawned.end() && _record->owner == _message.sender) Despawn(_request.id);
 			else LOG_WARNING("Network: player " + std::to_string(_message.sender) + " asked to despawn an actor that is not its own");
-		}
-	}
-	else if (_message.name == "__rpc")				// anybody: id, function, then the arguments
-	{
-		InvokeRPC(_message.Int(0), _message.String(1), std::vector<PropertyValue>(_message.args.begin() + std::min<size_t>(2, _message.args.size()), _message.args.end()));
-	}
-	else if (_message.name == "__shared")			// host -> clients: key, value
-	{
-		if (role == NetRole::Client && _message.args.size() >= 2)
-			ApplyShared(_message.String(0), _message.args[1]);
-	}
-	else if (_message.name == "__setreq")			// client -> host: key, value
-	{
-		if (role == NetRole::Host && _message.args.size() >= 2)
-			SetShared(_message.String(0), _message.args[1]);
-	}
-	else if (_message.name == "__addreq")			// client -> host: key, amount
-	{
-		if (role == NetRole::Host)
-			AddShared(_message.String(0), _message.Float(1));
-	}
-	return true;
+		});
+	OnInternal<NetMessages::Rpc>([this](const NetMessages::Rpc& _rpc, const NetMessage&) { InvokeRPC(_rpc.id, _rpc.function, _rpc.args); });
+	OnInternal<NetMessages::Shared>([this](const NetMessages::Shared& _shared, const NetMessage&)
+		{
+			if (role == NetRole::Client) ApplyShared(_shared.key, _shared.value);
+		});
+	OnInternal<NetMessages::SetSharedRequest>([this](const NetMessages::SetSharedRequest& _request, const NetMessage&)
+		{
+			if (role == NetRole::Host) SetShared(_request.key, _request.value);
+		});
+	OnInternal<NetMessages::AddSharedRequest>([this](const NetMessages::AddSharedRequest& _request, const NetMessage&)
+		{
+			if (role == NetRole::Host) AddShared(_request.key, _request.amount);
+		});
 }
 
 Actor* NetworkManager::CreateNetworkedActor(const int _id, const std::string& _className, const int _owner, const FVector2& _position)
@@ -116,7 +100,7 @@ void NetworkManager::Spawn(const std::string& _className, const FVector2& _posit
 	if (role == NetRole::Host)
 		SpawnFor(0, _className, _position);
 	else if (role == NetRole::Client)
-		Send("__spawnreq", { _className, _position.x, _position.y }, NetTarget::Host);
+		Send(NetMessages::SpawnRequest{ _className, _position }, NetTarget::Host);
 	else if (role == NetRole::Offline)
 		CreateNetworkedActor(nextSpawnId++, _className, localId, _position);	// alone: the same actor, here only
 	else
@@ -129,7 +113,7 @@ void NetworkManager::SpawnFor(const int _owner, const std::string& _className, c
 	if (!CreateNetworkedActor(_id, _className, _owner, _position)) return;
 
 	spawned.push_back(SpawnRecord{ _id, _className, _owner, _position });
-	Send("__spawn", { _id, _className, _owner, _position.x, _position.y }, NetTarget::Others);
+	Send(NetMessages::Spawn{ _id, _className, _owner, _position }, NetTarget::Others);
 }
 
 void NetworkManager::ForgetSpawn(const int _networkId)
@@ -139,7 +123,7 @@ void NetworkManager::ForgetSpawn(const int _networkId)
 	if (_record == spawned.end()) return;
 
 	spawned.erase(_record);
-	Send("__despawn", { _networkId }, NetTarget::Others);
+	Send(NetMessages::Despawn{ _networkId }, NetTarget::Others);
 }
 
 void NetworkManager::Despawn(const int _networkId)
@@ -147,7 +131,7 @@ void NetworkManager::Despawn(const int _networkId)
 	NetworkSyncComponent* _component = FindSynced(_networkId);
 	if (role == NetRole::Client)
 	{
-		if (_component && _component->ownerId == localId) Send("__despawnreq", { _networkId }, NetTarget::Host);
+		if (_component && _component->ownerId == localId) Send(NetMessages::DespawnRequest{ _networkId }, NetTarget::Host);
 		else LOG_WARNING("Network: a client can only despawn its own actors");
 		return;
 	}
@@ -172,9 +156,7 @@ void NetworkManager::CallRPC(const int _networkId, const std::string& _function,
 		return;
 	}
 
-	std::vector<PropertyValue> _message = { _networkId, _function };
-	_message.insert(_message.end(), _args.begin(), _args.end());
-	Send("__rpc", _message, _target, NetChannel::Reliable);
+	Send(NetMessages::Rpc{ _networkId, _function, _args }, _target, NetChannel::Reliable);
 }
 
 void NetworkManager::InvokeRPC(const int _networkId, const std::string& _function, const std::vector<PropertyValue>& _args)
@@ -218,9 +200,9 @@ void NetworkManager::ReplicationPeerJoined(const int _id)
 {
 	// The newcomer gets the shared values and the actors that were spawned before it came.
 	for (const auto& [_key, _value] : shared)
-		SendTo(_id, "__shared", { _key, _value });
+		SendTo(_id, NetMessages::Shared{ _key, _value });
 	for (const SpawnRecord& _record : spawned)
-		SendTo(_id, "__spawn", { _record.id, _record.className, _record.owner, _record.position.x, _record.position.y });
+		SendTo(_id, NetMessages::Spawn{ _record.id, _record.className, _record.owner, _record.position });
 }
 
 void NetworkManager::ReplicationPeerLeft(const int _id)

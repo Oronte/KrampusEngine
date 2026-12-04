@@ -18,6 +18,7 @@ void NetworkManager::Update()
 	UpdateStats(_dt);
 	if (role == NetRole::Offline) return;
 
+	transport->Update(_dt);
 	if (role == NetRole::Host) UpdateHost(_dt);
 	else UpdateClient(_dt);
 }
@@ -39,18 +40,10 @@ void NetworkManager::UpdateHost(const float _dt)
 	// New connections wait for their Hello.
 	for (int _i = 0; _i < 8; ++_i)
 	{
-		auto _socket = std::make_unique<TcpNetSocket>();
-		if (listener.accept(_socket->tcp) != sf::Socket::Status::Done) break;
-		_socket->setBlocking(false);
+		std::unique_ptr<NetSocket> _socket = transport->Accept();
+		if (!_socket) break;
 		joining.push_back(Joining{ std::move(_socket), 0.f });
 	}
-	if (steamMode)
-		for (int _i = 0; _i < 8; ++_i)
-		{
-			std::unique_ptr<NetSocket> _socket = steam->Accept();
-			if (!_socket) break;
-			joining.push_back(Joining{ std::move(_socket), 0.f });
-		}
 
 	for (size_t _i = 0; _i < joining.size();)
 	{
@@ -60,7 +53,8 @@ void NetworkManager::UpdateHost(const float _dt)
 		bool _remove = _join.age > 5.f;
 		bool _accepted = false;
 		sf::Packet _packet;
-		const sf::Socket::Status _status = _join.socket->receive(_packet);
+		bool _unreliable = false;
+		const sf::Socket::Status _status = _join.socket->receive(_packet, _unreliable);
 		if (_status == sf::Socket::Status::Done)
 		{
 			CountReceived(_packet);
@@ -98,9 +92,6 @@ void NetworkManager::UpdateHost(const float _dt)
 		if (Peer* _peer = FindPeer(_id)) DropPeer(*_peer, "timeout");
 		if (role != NetRole::Host) return;
 	}
-
-	ReadUdp();
-	if (role != NetRole::Host) return;
 
 	// The list of players goes to everybody once a second: the pings change.
 	playersTimer += _dt;
@@ -167,12 +158,13 @@ void NetworkManager::ReadHostSocket(Peer& _peer)
 	for (int _i = 0; _i < 64; ++_i)
 	{
 		sf::Packet _packet;
-		const sf::Socket::Status _status = _peer.socket->receive(_packet);
+		bool _unreliable = false;
+		const sf::Socket::Status _status = _peer.socket->receive(_packet, _unreliable);
 		if (_status == sf::Socket::Status::Done)
 		{
 			CountReceived(_packet);
 			_peer.silence = 0.f;
-			HandleHostPacket(_peer, _packet);
+			HandleHostPacket(_peer, _packet, _unreliable);
 			if (role != NetRole::Host || !FindPeer(_id)) return;	// dropped (or disconnected) while handling
 		}
 		else if (_status == sf::Socket::Status::Disconnected || _status == sf::Socket::Status::Error)
@@ -185,7 +177,7 @@ void NetworkManager::ReadHostSocket(Peer& _peer)
 	}
 }
 
-void NetworkManager::HandleHostPacket(Peer& _peer, sf::Packet& _packet)
+void NetworkManager::HandleHostPacket(Peer& _peer, sf::Packet& _packet, const bool _unreliable)
 {
 	std::uint8_t _type = 0;
 	if (!(_packet >> _type)) return;
@@ -196,8 +188,8 @@ void NetworkManager::HandleHostPacket(Peer& _peer, sf::Packet& _packet)
 		int _target = ToAll;
 		if (!ReadMessage(_packet, _message, _target)) return;
 		_message.sender = _peer.id;		// whatever the client says
-		_message.reliable = true;
-		Route(_message, _target, &_peer, NetChannel::Reliable);
+		_message.reliable = !_unreliable;
+		Route(_message, _target, &_peer, _unreliable ? NetChannel::Unreliable : NetChannel::Reliable);
 	}
 	else if (_type == PPing)
 	{
@@ -241,65 +233,4 @@ void NetworkManager::DropPeer(Peer& _peer, const std::string& _reason)
 	if (role != NetRole::Host) return;
 	onPlayersChanged.Broadcast();
 	ReplicationPeerLeft(_id);
-}
-
-void NetworkManager::ReadUdp()
-{
-	for (int _i = 0; _i < 256; ++_i)
-	{
-		sf::Packet _packet;
-		std::optional<sf::IpAddress> _address;
-		unsigned short _port = 0;
-		if (udp.receive(_packet, _address, _port) != sf::Socket::Status::Done) return;
-		CountReceived(_packet);
-
-		std::uint8_t _type = 0;
-		if (!(_packet >> _type)) continue;
-
-		if (role == NetRole::Host)
-		{
-			if (_type == PUdpHello)
-			{
-				std::uint32_t _magic = 0;
-				std::int32_t _id = 0;
-				if (!(_packet >> _magic >> _id) || _magic != Magic) continue;
-				Peer* _peer = FindPeer(_id);
-				if (!_peer) continue;
-
-				_peer->udpAddress = _address;
-				_peer->udpPort = _port;
-				sf::Packet _ack;
-				_ack << static_cast<std::uint8_t>(PUdpAck);
-				SendUdp(_ack, _address, _port);
-			}
-			else if (_type == PMessage)
-			{
-				NetMessage _message;
-				int _target = ToAll;
-				if (!ReadMessage(_packet, _message, _target)) continue;
-
-				// Only a known client, from the address it said hello from.
-				Peer* _peer = FindPeer(_message.sender);
-				if (!_peer || !_peer->udpAddress || *_peer->udpAddress != *_address || _peer->udpPort != _port) continue;
-				_peer->silence = 0.f;
-				_message.reliable = false;
-				Route(_message, _target, _peer, NetChannel::Unreliable);
-			}
-		}
-		else if (role == NetRole::Client)
-		{
-			if (!_address || !serverAddress || *_address != *serverAddress || _port != serverPort) continue;
-			if (_type == PUdpAck) udpReady = true;
-			else if (_type == PMessage)
-			{
-				NetMessage _message;
-				int _target = ToAll;
-				if (!ReadMessage(_packet, _message, _target)) continue;
-				_message.reliable = false;
-				Deliver(_message);
-			}
-		}
-		else
-			return;		// a callback disconnected
-	}
 }

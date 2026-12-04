@@ -432,30 +432,9 @@ namespace Krampus
 		/// <summary>Whether a world position (pixels) is inside the box2d shape of the body (every piece of a concave polygon).</summary>
 		bool ContainsPoint(const FVector2& _worldPosition) const;
 
-		// ---- Driven by a movement component (PlayerMovementComponent; PhysicsComponentDriving.cpp). At run time only, never saved.
-
-		/// <summary>
-		/// The body becomes a vertical capsule (halfHeight <= radius: a circle) until ClearShapeOverride or another shape is set:
-		/// what other bodies touch is the shape the movement sweeps. The saved shape (sprite's or custom) does not change.
-		/// </summary>
-		void SetCapsuleOverride(const Float& _radius, const Float& _halfHeight, const FVector2& _centerOffset = FVector2());
-		void ClearShapeOverride();
+		// ---- Driven by a movement component (DrivenBody; PhysicsComponentDriving.cpp). At run time only, never saved.
 		bool HasShapeOverride() const { return capsuleOverride; }
-
-		/// <summary>
-		/// A kinematic body follows the actor by VELOCITY during the next physics step (box2d pushes what it meets smoothly and
-		/// knows how fast it goes), instead of being teleported each time the actor moves. Call it every frame; a long move
-		/// (a respawn) teleports. Another body type is placed at once.
-		/// </summary>
-		void DriveTo(const FVector2& _position, const Angle& _rotation, const Float& _deltaTime);
-		/// <summary>Back to teleporting with the actor (the movement component is gone), velocity cleared.</summary>
-		void StopDriving();
 		bool IsDrivenByMovement() const { return drivenByMovement; }
-		/// <summary>
-		/// Driven dynamic body: how much what it met during the physics steps changed its velocity (px/s): the hit a character
-		/// takes (a car, a crate), box2d having used the body's real mass. Zero for a kinematic body.
-		/// </summary>
-		FVector2 GetDriveKnock() const;
 
 		/// <summary>The box2d body (its shapes give the sweep of a ProjectileMovementComponent).</summary>
 		b2BodyId GetBodyId() const { return bodyId; }
@@ -512,6 +491,16 @@ namespace Krampus
         void CountOverlap(const PhysicsContact& _contact, const int& _delta);
         void Hit(const PhysicsContact& _contact);
         friend class WorldPhysics;
+
+        // Driven by a movement component: only through DrivenBody, which keeps the order and the clean-up.
+        // The body becomes a vertical capsule (halfHeight <= radius: a circle) until ClearShapeOverride; the saved shape does not change.
+        void SetCapsuleOverride(const Float& _radius, const Float& _halfHeight, const FVector2& _centerOffset = FVector2());
+        void ClearShapeOverride();
+        // Follows the actor by VELOCITY during the next physics step (a long move, a respawn, teleports); another body type is placed.
+        void DriveTo(const FVector2& _position, const Angle& _rotation, const Float& _deltaTime);
+        void StopDriving();		// back to teleporting with the actor, velocity cleared
+        FVector2 GetDriveKnock() const;	// dynamic: the velocity change box2d gave it during the steps (px/s)
+        friend class DrivenBody;
 
         void Init();
         bool BeginShape(const BodyShape& _shape);	// the old shapes destroyed; false without a body

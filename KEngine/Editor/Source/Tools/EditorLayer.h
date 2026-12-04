@@ -63,7 +63,7 @@ namespace Krampus
 		void OnUpdate(const Float& _deltaTime) override;
 		Bool BlocksInput() const override { return !context.playing; } // outside Play mode the game gets no input
 		/// <summary>After a hot reload: opens again the scene that was being edited. Call it once the game chose its first scene.</summary>
-		void RestoreSession() { Krampus::RestoreSession(context); }
+		void RestoreSession();
 
 		Bool OnEvent(const sf::Event& _event) override;
 		void OnRender(Window& _window) override;

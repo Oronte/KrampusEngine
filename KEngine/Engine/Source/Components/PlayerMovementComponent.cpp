@@ -1,9 +1,8 @@
 #include "PlayerMovementComponent.h"
-#include "MovementInternal.h"
+#include "MovementBody.h"
 #include "Actors/Actor.h"
 #include "Components/AnimationComponentSM.h"
 #include "Components/GameplayTagComponent.h"
-#include "Components/NetworkSyncComponent.h"
 #include "Components/PhysicsComponent.h"
 #include "Core/Engine.h"
 #include "GameFramework/Level.h"
@@ -36,7 +35,7 @@ void PlayerMovementComponent::StartMoving()
 
 	// On a floor at the start: walking, without a landing.
 	Depenetrate();
-	const FloorHit _floor = FindFloor(MovementInternal::SKIN * 3.f);
+	const FloorHit _floor = FindFloor(MovementBody::SKIN * 3.f);
 	mode = _floor.found ? PlayerMovementMode::Walking : PlayerMovementMode::Falling;
 	if (_floor.found) SetFloor(_floor.component, _floor.normal);
 }
@@ -45,34 +44,14 @@ void PlayerMovementComponent::PrepareBody()
 {
 	// The component moves the actor; its body follows it by velocity (UpdateBody). With physics interaction the body is dynamic,
 	// of the player's mass (box2d exchanges the hits with the real masses), else kinematic (nothing moves the player).
-	PhysicsComponent* _body = GetOwner()->GetComponent<PhysicsComponent>();
-	if (!_body) return;
-	if (enablePhysicsInteraction) PrepareInteractionBody(_body);
-	else if (_body->GetBodyType() == 2)
-	{
-		_body->SetKinematic();
-		_body->SetLinearVelocity(FVector2());
-		_body->SetFixedRotation(true);
-		LOG(VerbosityType::Verbose, "PlayerMovementComponent: the body of \"" + GetOwner()->GetName() + "\" is made kinematic (the movement moves it)");
-	}
-	// What the other bodies touch is what the movement sweeps (else a sprite-sized box pushed crates the capsule never reached).
+	drivenBody.Begin(GetOwner(), enablePhysicsInteraction);
 	UpdateBody(0.f);
 }
 
 void PlayerMovementComponent::Deconstruct()
 {
-	if (PhysicsComponent* _body = GetOwner()->GetComponent<PhysicsComponent>())
-	{
-		_body->StopDriving();
-		_body->ClearShapeOverride();
-	}
+	drivenBody.End();
 	Component::Deconstruct();
-}
-
-bool PlayerMovementComponent::IsRemote()
-{
-	NetworkSyncComponent* _sync = GetOwner()->GetComponent<NetworkSyncComponent>();
-	return _sync && !_sync->IsLocalOwner();
 }
 
 // ---- Input
@@ -140,7 +119,7 @@ void PlayerMovementComponent::Tick(const Float& _deltaTime)
 	Component::Tick(_deltaTime);
 	if (GetWorld()->IsLevelPaused()) return;	// edit mode
 	StartMoving();	// a component added while playing gets no BeginPlay
-	if (!movementEnabled || mode == PlayerMovementMode::None || _deltaTime <= 0.f || IsRemote())
+	if (!movementEnabled || mode == PlayerMovementMode::None || _deltaTime <= 0.f || MovementBody::IsRemote(GetOwner()))
 	{
 		pendingInput = FVector2();
 		jumpPressed = dashPressed = false;
@@ -150,9 +129,7 @@ void PlayerMovementComponent::Tick(const Float& _deltaTime)
 
 	// Knocked by what hit the body during the last physics steps (box2d, with the real masses); pushed out of what moved into
 	// it (a platform), even standing still.
-	if (enablePhysicsInteraction)
-		if (PhysicsComponent* _body = GetOwner()->GetComponent<PhysicsComponent>())
-			if (const FVector2 _knock = _body->GetDriveKnock(); _knock.LengthSquared() > 25.f) Launch(_knock);
+	if (const FVector2 _knock = drivenBody.Knock(); _knock.LengthSquared() > 25.f) Launch(_knock);
 	Depenetrate();
 
 	if (useDefaultInput) ReadDefaultInput();
@@ -388,11 +365,6 @@ FVector2 PlayerMovementComponent::GetUp() const
 Float PlayerMovementComponent::Gravity() const
 {
 	return GetLevel()->GetWorldPhysics().GetGravity().Length() * std::abs(gravityScale);
-}
-
-CollisionChannel PlayerMovementComponent::Channels() const
-{
-	return static_cast<CollisionChannel>(static_cast<std::uint64_t>(static_cast<std::uint32_t>(collisionChannels)));
 }
 
 // ---- Animation

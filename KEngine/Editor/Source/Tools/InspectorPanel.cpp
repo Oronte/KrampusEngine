@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "EditorPanels.h"
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
 #include "Reflection/Reflection.h"

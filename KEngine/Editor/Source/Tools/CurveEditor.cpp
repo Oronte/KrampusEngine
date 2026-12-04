@@ -1,4 +1,5 @@
 #include "CurveEditorInternal.h"
+#include "EditorTools.h"
 #include "EditorWidgets.h"
 #include "EditorTheme.h"
 #include "Shortcuts.h"

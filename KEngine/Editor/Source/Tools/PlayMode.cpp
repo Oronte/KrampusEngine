@@ -1,5 +1,6 @@
 #include "Network/NetworkManager.h"
 #include "EditorContext.h"
+#include "EditorScene.h"
 #include "Scene/Scene.h"
 #include "Managers/LevelManager.h"
 

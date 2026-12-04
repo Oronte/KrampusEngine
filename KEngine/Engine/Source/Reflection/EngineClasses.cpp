@@ -26,20 +26,20 @@ void Krampus::RegisterEngineClasses()
 		ClassInfo& _info = Describe("DiegeticWidget", "Actor");
 		_info.AddAccessor<DiegeticWidget, FVector2>("screenPosition",	// window pixels
 			[](DiegeticWidget& _w) { return _w.GetScreenPosition(); },
-			[](DiegeticWidget& _w, const FVector2& _v) { _w.SetScreenPosition(_v); });
+			[](DiegeticWidget& _w, const FVector2& _v) { _w.SetScreenPosition(_v); }).Tooltip("Where it stays on the screen, in window pixels.");
 		_info.AddAccessor<DiegeticWidget, float>("screenRotation",		// degrees
 			[](DiegeticWidget& _w) { return static_cast<float>(_w.GetLocalRotation().ToDegrees()); },
-			[](DiegeticWidget& _w, const float& _v) { _w.SetLocalRotation(Angle::FromDegrees(_v)); });
+			[](DiegeticWidget& _w, const float& _v) { _w.SetLocalRotation(Angle::FromDegrees(_v)); }).Tooltip("Rotation on the screen, in degrees.");
 	}
 	Describe("DiegeticImageWidget", "DiegeticWidget").factory = [](Level* _level) -> Actor* { return _level->SpawnActor<DiegeticImageWidget>(); };
 	Describe("DiegeticLabelWidget", "DiegeticWidget").factory = [](Level* _level) -> Actor* { return _level->SpawnActor<DiegeticLabelWidget>(); };
 	{
 		ClassInfo& _info = Describe("DiegeticButtonWidget", "DiegeticImageWidget");
 		_info.factory = [](Level* _level) -> Actor* { return _level->SpawnActor<DiegeticButtonWidget>(); };
-		_info.AddProperty<DiegeticButtonWidget, EventList>("onPress", &DiegeticButtonWidget::onPressCalls);
-		_info.AddProperty<DiegeticButtonWidget, EventList>("onRelease", &DiegeticButtonWidget::onReleaseCalls);
-		_info.AddProperty<DiegeticButtonWidget, EventList>("onHover", &DiegeticButtonWidget::onHoverCalls);
-		_info.AddProperty<DiegeticButtonWidget, EventList>("onUnhover", &DiegeticButtonWidget::onUnhoverCalls);
+		_info.AddProperty<DiegeticButtonWidget, EventList>("onPress", &DiegeticButtonWidget::onPressCalls).Tooltip("Functions called when the mouse button is pressed on it.");
+		_info.AddProperty<DiegeticButtonWidget, EventList>("onRelease", &DiegeticButtonWidget::onReleaseCalls).Tooltip("Functions called when the mouse button is released on it (a click).");
+		_info.AddProperty<DiegeticButtonWidget, EventList>("onHover", &DiegeticButtonWidget::onHoverCalls).Tooltip("Functions called when the mouse enters it.");
+		_info.AddProperty<DiegeticButtonWidget, EventList>("onUnhover", &DiegeticButtonWidget::onUnhoverCalls).Tooltip("Functions called when the mouse leaves it.");
 	}
 
 	RegisterComponentClasses();
@@ -49,5 +49,12 @@ void Krampus::RegisterEngineClasses()
 	RegisterEffectClasses();
 	RegisterWidgetClasses();
 	RegisterFunctionClasses();
-	RegisterTooltips();
+
+	// Every engine property has a tooltip (.Tooltip when it is added): the forgotten ones are listed. Script classes use KTOOLTIP.
+	std::string _missing;
+	for (const ClassInfo* _class : ClassRegistry::GetAllClasses())
+		if (!_class->HasDeclarers())
+			for (const PropertyInfo& _property : _class->GetOwnProperties())
+				if (_property.tooltip.empty()) _missing += " " + _class->name + "." + _property.name;
+	if (!_missing.empty()) LOG_WARNING("Reflection: engine properties without a tooltip:" + _missing);
 }

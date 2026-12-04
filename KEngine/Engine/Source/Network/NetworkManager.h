@@ -4,9 +4,8 @@
 #include "NetSocket.h"
 #include "SteamNet.h"
 #include <SFML/Network.hpp>
-#include <future>
 
-// Networking for the game, on top of SFML (TCP + UDP). One host (the server, which is also a player: id 0) and any number of clients.
+// Networking for the game, over a NetTransport (TCP + UDP, Steam). One host (the server, which is also a player: id 0) and any number of clients.
 //
 //   NetworkManager* net = GetWorld()->GetNetwork();
 //
@@ -14,13 +13,16 @@
 //   Players      for (const NetPlayer& _player : net->GetPlayers()) { _player.name, _player.pingMs, _player.isHost... }
 //   Messages     net->Send("Score", NetworkManager::Args(10, "Alice"));                        // to everybody
 //                auto _handle = net->Subscribe("Score", [](const NetMessage& _message) { int _points = _message.Int(0); });
+//                or typed, the name and the values written once (NetMessageType below):
+//                net->Send(ScoreMessage{ 10, "Alice" });
+//                auto _handle = net->Subscribe<ScoreMessage>([](const ScoreMessage& _score, const NetMessage& _from) { _score.points; });
 //   Shared data  net->SetShared("round", 3);  net->AddShared("score", 1);  int _round = net->GetShared<int>("round", 0);
 //                (the host keeps the values, every player sees the same ones, a player who joins later gets them all)
 //   Actors       net->Spawn("Player", position);            // on every machine, owned by the one who asked
 //                sync->CallRPC("Explode");                  // calls the KFUNCTION Explode of that actor on every machine
 //
 // Messages carry any number of values (bool, int, float, string, FVector2, Color). They go through a reliable channel (TCP: always
-// arrive, in order) or an unreliable one (UDP: fast, may be lost: for positions). Everything is polled from the engine loop: no threads
+// arrive, in order) or an unreliable one (UDP or Steam: fast, may be lost: for positions). Everything is polled from the engine loop: no threads
 // to manage, and every callback runs on the game thread.
 // For actors that must be seen by everybody, add a NetworkSyncComponent (no code): see Components/NetworkSyncComponent.h.
 
@@ -79,6 +81,74 @@ namespace Krampus
 		Krampus::Color	Color(const size_t _index) const { return Get<Krampus::Color>(_index, Krampus::Color::White()); }
 	};
 
+	/// <summary>
+	/// A message described once: its name and its values, in order. Send, SendTo and Subscribe<T> take it.
+	///   struct ScoreMessage
+	///   {
+	///       static constexpr const char* Name = "Score";
+	///       int points = 0;
+	///       std::string player;
+	///       auto Fields() { return std::tie(points, player); }
+	///   };
+	/// Fields: bool, int, float, std::string, FVector2, Color, PropertyValue (any of them), and last a std::vector<PropertyValue>
+	/// (all the values left). A received message whose values do not match is dropped with a warning.
+	/// </summary>
+	template <typename T>
+	concept NetMessageType = requires(T _message)
+	{
+		{ T::Name } -> std::convertible_to<std::string>;
+		_message.Fields();
+	};
+
+	namespace NetFields
+	{
+		template <typename T>
+		void Write(std::vector<PropertyValue>& _out, const T& _value)
+		{
+			if constexpr (std::is_same_v<T, std::vector<PropertyValue>>) _out.insert(_out.end(), _value.begin(), _value.end());
+			else _out.push_back(PropertyValue(_value));
+		}
+
+		template <typename T>
+		bool Read(const std::vector<PropertyValue>& _in, size_t& _index, T& _value)
+		{
+			if constexpr (std::is_same_v<T, std::vector<PropertyValue>>)
+			{
+				_value.assign(_in.begin() + static_cast<std::ptrdiff_t>(std::min(_index, _in.size())), _in.end());
+				_index = _in.size();
+				return true;
+			}
+			else
+			{
+				if (_index >= _in.size()) return false;
+				if constexpr (std::is_same_v<T, PropertyValue>) _value = _in[_index];
+				else if (const T* _typed = std::get_if<T>(&_in[_index])) _value = *_typed;
+				else return false;
+				++_index;
+				return true;
+			}
+		}
+	}
+
+	/// <returns>The values of _message, in the order of its Fields.</returns>
+	template <NetMessageType T>
+	std::vector<PropertyValue> WriteFields(const T& _message)
+	{
+		std::vector<PropertyValue> _values;
+		// Fields() gives references to fill on reading; writing only reads them.
+		std::apply([&](const auto&... _field) { (NetFields::Write(_values, _field), ...); }, const_cast<T&>(_message).Fields());
+		return _values;
+	}
+
+	/// <returns>False when the values are missing, of another type, or too many.</returns>
+	template <NetMessageType T>
+	bool ReadFields(const std::vector<PropertyValue>& _values, T& _message)
+	{
+		size_t _index = 0;
+		const bool _read = std::apply([&](auto&... _field) { return (NetFields::Read(_values, _index, _field) && ...); }, _message.Fields());
+		return _read && _index == _values.size();
+	}
+
 	/// <summary>A player of the game, this one included.</summary>
 	struct NetPlayer
 	{
@@ -123,8 +193,6 @@ namespace Krampus
 		{
 			int									id			= 0;
 			std::unique_ptr<NetSocket>		socket;
-			std::optional<sf::IpAddress>		udpAddress;
-			unsigned short						udpPort		= 0;
 			float								silence		= 0.f;		// seconds since the last thing received
 			float								pingMs		= 0.f;		// as the client measured it
 			std::string							name;
@@ -134,12 +202,6 @@ namespace Krampus
 		{
 			std::unique_ptr<NetSocket>		socket;
 			float								age			= 0.f;
-		};
-
-		struct ConnectResult
-		{
-			sf::Socket::Status					status		= sf::Socket::Status::Error;
-			std::unique_ptr<NetSocket>		socket;
 		};
 
 		struct SpawnRecord
@@ -158,7 +220,7 @@ namespace Krampus
 		std::string								disconnectReason;
 
 		// Host
-		sf::TcpListener							listener;
+		unsigned short							hostPort		= 0;		// Host(): the port given to the LAN searches
 		std::vector<std::unique_ptr<Peer>>		peers;
 		std::vector<Joining>					joining;
 		float									playersTimer	= 0.f;		// the list of players (with the pings) goes to the clients every second
@@ -166,19 +228,15 @@ namespace Krampus
 
 		// Client
 		std::unique_ptr<NetSocket>			server;
-		std::future<ConnectResult>				connecting;
-		std::optional<sf::IpAddress>			serverAddress;
-		unsigned short							serverPort		= 0;
+		std::unique_ptr<NetSocket>			pending;		// the connection to the host, until it is established
 		float									silence			= 0.f;
 		float									pingTimer		= 0.f;
-		float									udpTimer		= 0.f;
-		bool									udpReady		= false;
 		float									pingMs			= 0.f;
 		std::vector<NetPlayer>					players;			// every player as the host announced them (this one included)
 		float									connectAge		= 0.f;
 
-		sf::UdpSocket							udp;
 		std::unordered_map<std::string, Event<const NetMessage&>>		subscribers;
+		std::unordered_map<std::string, std::function<void(const NetMessage&)>>	internal;	// the "__" messages (NetworkReplication.cpp)
 
 		// LAN discovery: the host answers on discoveryPort, SearchLan asks with a broadcast.
 		sf::UdpSocket							discoveryHost;
@@ -189,10 +247,12 @@ namespace Krampus
 		float									searchResend	= 0.f;
 		std::vector<NetLanGame>					lanGames;
 
-		// Steam (SteamNet.cpp): the same game, carried by Steam connections instead of TCP/UDP sockets.
+		// Steam (SteamNet.cpp): lobbies, friends, invitations. Its connections come through a SteamTransport like any other.
 		std::unique_ptr<SteamNet>				steam;
-		std::unique_ptr<NetSocket>				steamPending;		// the connection to a Steam host, until it is established
-		bool									steamMode		= false;	// this game runs on Steam: no TCP port, no UDP, no LAN search
+		bool									steamMode		= false;	// the game was made by HostSteam / JoinSteam: the lobby features work
+
+		// What carries the connections of the game (after steam: a SteamTransport uses it). Reset destroys the sockets first.
+		std::unique_ptr<NetTransport>			transport;
 
 		// Statistics
 		NetStats								stats;
@@ -260,6 +320,12 @@ namespace Krampus
 
 		/// <summary>Join with the address and port of the Network settings.</summary>
 		void Join();
+
+		/// <summary>Hosts a game carried by _transport (Host and HostSteam make theirs; tests give an in-memory one).</summary>
+		void HostOn(std::unique_ptr<NetTransport> _transport, const std::string& _where);
+
+		/// <summary>Joins through _socket (Connecting until _transport has connected it). Join and JoinSteam make theirs.</summary>
+		void JoinOn(std::unique_ptr<NetTransport> _transport, std::unique_ptr<NetSocket> _socket, const std::string& _where);
 
 		// ---- Steam (needs the Steam client running and the Steamworks SDK in KEngine/ThirdParty, see SteamNet.h)
 
@@ -341,7 +407,10 @@ namespace Krampus
 		int GetPlayerCount() const;
 		/// <summary>Round trip time to the host in milliseconds (a client only).</summary>
 		float GetPingMs() const { return pingMs; }
-		bool IsUdpReady() const { return role == NetRole::Host || udpReady; }
+		/// <returns>The port Host() listens on (the one the system picked for Host(0)), 0 otherwise.</returns>
+		unsigned short GetHostPort() const { return hostPort; }
+		/// <returns>True when the unreliable channel is open (else the unreliable messages go reliably).</returns>
+		bool IsUdpReady() const { return role == NetRole::Host || (server && server->HasUnreliable()); }
 		std::string GetStatusText() const;
 		const NetStats& GetStats() const { return stats; }
 
@@ -357,6 +426,26 @@ namespace Krampus
 		/// Calls _callback for each message with this name. Keep the handle: the callback stops when it is destroyed.
 		/// </summary>
 		Event<const NetMessage&>::ListenerHandle Subscribe(const std::string& _name, std::function<void(const NetMessage&)> _callback);
+
+		/// <summary>Send with a typed message (NetMessageType): its name and values come from it.</summary>
+		template <NetMessageType T>
+		void Send(const T& _message, const NetTarget _target = NetTarget::All, const NetChannel _channel = NetChannel::Reliable)
+		{
+			Send(std::string(T::Name), WriteFields(_message), _target, _channel);
+		}
+
+		template <NetMessageType T>
+		void SendTo(const int _playerId, const T& _message, const NetChannel _channel = NetChannel::Reliable)
+		{
+			SendTo(_playerId, std::string(T::Name), WriteFields(_message), _channel);
+		}
+
+		/// <summary>Subscribe to a typed message: _callback gets it read (and the NetMessage for the sender, the channel).</summary>
+		template <NetMessageType T>
+		Event<const NetMessage&>::ListenerHandle Subscribe(std::function<void(const T&, const NetMessage&)> _callback)
+		{
+			return Subscribe(std::string(T::Name), Typed<T>(std::move(_callback)));
+		}
 
 		/// <summary>One value of a message, from the usual C++ types: Args(10, "Alice", 2.5, FVector2(1, 2), true).</summary>
 		template <typename T>
@@ -444,7 +533,7 @@ namespace Krampus
 		void SendMessageTo(Peer& _peer, const NetMessage& _message, NetChannel _channel);
 		void SendToServer(const NetMessage& _message, int _target, NetChannel _channel);
 		void Route(const NetMessage& _message, int _target, const Peer* _from, NetChannel _channel);
-		void SendUdp(const sf::Packet& _packet, const std::optional<sf::IpAddress>& _address, unsigned short _port);
+		void SendOn(NetSocket& _socket, sf::Packet& _packet, NetChannel _channel);
 		void CountReceived(const sf::Packet& _packet);
 		Peer* FindPeer(int _id);
 		void DropPeer(Peer& _peer, const std::string& _reason);
@@ -459,18 +548,30 @@ namespace Krampus
 		void UpdateStats(float _dt);
 		void ReadHostSocket(Peer& _peer);
 		void ReadServerSocket();
-		void ReadUdp();
-		void BeginHosting(const std::string& _where);
-		bool SendSteamUnreliable(NetSocket& _socket, const sf::Packet& _packet);
 		void OnServerConnected();
-		void HandleHostPacket(Peer& _peer, sf::Packet& _packet);
-		void HandleServerPacket(sf::Packet& _packet);
+		void HandleHostPacket(Peer& _peer, sf::Packet& _packet, bool _unreliable);
+		void HandleServerPacket(sf::Packet& _packet, bool _unreliable);
 		void HandleJoiningPacket(Joining& _join, sf::Packet& _packet, bool& _accepted);
 		void ReplicationPeerJoined(int _id);
 		void ReplicationPeerLeft(int _id);
 		void ReplicationReset();
 		void DestroySpawnedActors();
-		bool HandleInternal(const NetMessage& _message);
+		void RegisterInternal();
+		static void WarnMalformed(const NetMessage& _message);
+
+		template <NetMessageType T>
+		static std::function<void(const NetMessage&)> Typed(std::function<void(const T&, const NetMessage&)> _callback)
+		{
+			return [_callback = std::move(_callback)](const NetMessage& _message)
+				{
+					T _typed;
+					if (ReadFields(_message.args, _typed)) _callback(_typed, _message);
+					else WarnMalformed(_message);
+				};
+		}
+
+		template <NetMessageType T>
+		void OnInternal(std::function<void(const T&, const NetMessage&)> _handler) { internal[T::Name] = Typed<T>(std::move(_handler)); }
 		void ApplyShared(const std::string& _key, const PropertyValue& _value);
 		void InvokeRPC(int _networkId, const std::string& _function, const std::vector<PropertyValue>& _args);
 		Actor* CreateNetworkedActor(int _id, const std::string& _className, int _owner, const FVector2& _position);

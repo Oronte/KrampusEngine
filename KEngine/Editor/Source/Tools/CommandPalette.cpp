@@ -1,4 +1,7 @@
 #include "EditorContext.h"
+#include "EditorScene.h"
+#include "EditorBuild.h"
+#include "EditorTools.h"
 #include "EditorWidgets.h"
 #include "EditorPlugin.h"
 #include "GameplayTagWidgets.h"

@@ -82,4 +82,18 @@ namespace Krampus
 		void JoinLobby(std::uint64_t _lobbyId);
 		const std::vector<SteamLobby>& GetLobbies() const;
 	};
+
+	/// <summary>The Steam transport of a game (HostSteam, JoinSteam): the connections come from SteamNet, which outlives it.</summary>
+	class SteamTransport final : public NetTransport
+	{
+		SteamNet& steam;
+
+	public:
+		explicit SteamTransport(SteamNet& _steam) : steam(_steam) { }
+		~SteamTransport() override { steam.StopListen(); }
+
+		std::unique_ptr<NetSocket> Accept() override { return steam.Accept(); }
+		/// <returns>Finding a route through the Steam relays can take several seconds by itself.</returns>
+		float GetConnectTimeout() const override { return 20.f; }
+	};
 }
