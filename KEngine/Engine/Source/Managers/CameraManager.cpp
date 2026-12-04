@@ -2,6 +2,7 @@
 #include "Managers/LevelManager.h"
 #include "GameFramework/Level.h"
 #include "UI/Widgets/Widget.h"
+#include "Actors/Actor.h"
 #include "Components/PostProcessComponent.h"
 #include "Utilities/Debug/Debug.h"
 #include "Utilities/Debug/Profiler.h"
@@ -145,9 +146,15 @@ void Krampus::CameraManager::RenderPostProcess(Window& _window)
 
 void Krampus::CameraManager::RenderActors(Window& _window, const Bool& splitScreen)
 {
+	// The view override is the editor camera (edit mode only): the actors hidden with the eye of the Hierarchy are skipped.
 	for (const auto& [_zOrder, _sprites] : actors)
 		for (IDrawable* _sprite : _sprites)
+		{
+			if (viewOverride)
+				if (const Component* _component = dynamic_cast<const Component*>(_sprite); _component && _component->GetOwner() && _component->GetOwner()->IsHiddenInEditor())
+					continue;
 			_sprite->Draw(_window);
+		}
 }
 
 void Krampus::CameraManager::RenderDebugs(Window& _window, const Bool& splitScreen)

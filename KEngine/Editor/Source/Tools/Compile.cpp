@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "EditorScene.h"
 #include "EditorBuild.h"
 
 #include "Core/Engine.h"
@@ -394,6 +395,9 @@ void Krampus::PumpCompile()
 	const bool _shipping = g_compile.shipping;
 	const std::filesystem::path _packageDir = g_compile.packageDir;
 	g_compile = CompileState { };
+
+	if (_exitCode == 0) Notify(_shipping ? "Package ready" : "Compile OK");
+	else Notify(std::string(_shipping ? "Package" : "Compile") + " failed (" + std::to_string(_errors) + " errors)", true);
 
 	if (_exitCode == 0 && _shipping)
 		LOG_MSG("Package ready: " + std::filesystem::absolute(_packageDir).generic_string() + " (copy the whole folder to another PC and run "

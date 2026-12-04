@@ -112,6 +112,9 @@ namespace Krampus::EngineClassHelpers
 		_info.AddAccessor<C, int>("pointCount",
 			[](C& _c) { return _c.GetShapeType() == ShapeType::Circle ? static_cast<int>(_c.GetPointCount()) : 0; },
 			[](C& _c, const int& _v) { if (_c.GetShapeType() == ShapeType::Circle) _c.SetPointCount(static_cast<size_t>(std::max(3, _v))); }).Tooltip("Number of points of the circle outline: more points, rounder circle.").VisibleIf<C>([](C& _c) { return _c.GetShapeType() == ShapeType::Circle; });	// pointCount
+		_info.AddAccessor<C, FVector2>("pivot",
+			[](C& _c) { return _c.GetShapeObject()->GetPivot(); },
+			[](C& _c, const FVector2& _v) { _c.GetShapeObject()->SetPivot(FVector2(std::clamp(_v.x, 0.f, 1.f), std::clamp(_v.y, 0.f, 1.f))); }).Tooltip("Point of the picture put on the position and that it turns around, in fractions of its size: 0,0 top left, 0.5,0.5 middle, 0.5,1 bottom middle. Tools > Sprite Editor sets it with the mouse.").VisibleIf<C>([](C& _c) { return _c.GetShapeType() != ShapeType::Polygon; });
 		_info.AddAccessor<C, std::string>("texture",
 			[](C& _c) { return TextureToString(*_c.GetShapeObject()); },
 			[](C& _c, const std::string& _v)

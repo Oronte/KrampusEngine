@@ -162,7 +162,11 @@ namespace
 		_node.Set("props", WriteProperties(_object));
 		_node.Set("parent", Int(_parent));
 		if constexpr (std::is_base_of_v<Actor, T>)
+		{
 			_node.Set("id", String(std::format("{:016x}", _object.GetId())));	// what references to it remember
+			if (_object.editorHidden) _node.Set("editorHidden", Bool(true));	// only when set: most actors have neither
+			if (_object.editorLocked) _node.Set("editorLocked", Bool(true));
+		}
 	}
 
 	template <typename T>
@@ -176,6 +180,8 @@ namespace
 			std::uint64_t _value = 0;
 			if (!_id.empty() && std::from_chars(_id.data(), _id.data() + _id.size(), _value, 16).ec == std::errc() && _value != 0)
 				_object.SetId(_value);
+			_object.editorHidden = _node.Get<Bool>("editorHidden", false);
+			_object.editorLocked = _node.Get<Bool>("editorLocked", false);
 		}
 		_object.SetActive(_node.Get<Bool>("active", true));
 

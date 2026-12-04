@@ -62,6 +62,7 @@ void Krampus::RestoreSession(EditorContext& _context)
 
 	_context.scenePath = _scene;
 	Scene::Open(*_context.engine, RELOAD_BACKUP_PATH.generic_string());
+	Notify("Game reloaded");
 	LOG_MSG("Game reloaded: scene " + (_scene.empty() ? std::string("(not saved)") : _scene) + " restored with its unsaved changes.");
 }
 

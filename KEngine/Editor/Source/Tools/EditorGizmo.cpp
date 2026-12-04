@@ -23,6 +23,7 @@
 #include "Actors/Actor.h"
 #include "UI/Widgets/Widget.h"
 #include "Graphics/Shapes/ShapeAssets.h"
+#include "EditorScene.h"
 
 using namespace Krampus;
 
@@ -128,7 +129,8 @@ void EditorLayer::DrawGizmo(const ImVec2& _min, const ImVec2& _max)
 
 	const FVector2 _currentScale = _target->GetScale();
 	const float _currentRotation = _target->GetRotation().ToDegrees();
-	const bool _snap = _io.KeyShift;
+	const bool _snap = editorSettings.snapToGrid != _io.KeyShift;	// Shift does the opposite of the Snap button
+	const float _grid = static_cast<float>(std::max(editorSettings.gridSize, 1));
 
 	// A handle is an invisible button; returns true while it is dragged. The drag starts when it is pressed.
 	const auto _handle = [&](const Handle& _id, const ImVec2& _center, const ImVec2& _size, const bool& _overlapped = false) -> bool
@@ -143,12 +145,22 @@ void EditorLayer::DrawGizmo(const ImVec2& _min, const ImVec2& _max)
 		_over[_id] = ImGui::IsItemHovered();
 		if (ImGui::IsItemActivated())
 		{
-			context.history.Record(context, _id >= ScaleX ? "Scale" : "Move");	// the state before the drag
+			// Alt: the selected actors are duplicated in place and the copies are dragged (one Undo step: the duplicate).
+			std::vector<Actor*> _copies;
+			if (_io.KeyAlt && context.selected && !context.selectedWidget)
+			{
+				const std::vector<Actor*> _roots = context.SelectedRoots();
+				const size_t _index = std::find(_roots.begin(), _roots.end(), context.selected) - _roots.begin();
+				_copies = DuplicateSelection(context, true);
+				if (_index < _copies.size()) context.AddToSelection(_copies[_index]);	// the copy of the dragged one leads
+				if (context.selected) _target = context.selected;
+			}
+			if (_copies.empty()) context.history.Record(context, _id >= ScaleX ? "Scale" : "Move");	// the state before the drag
 			gizmoAxis = _id;
 			gizmoStartMouse = _io.MouseClickedPos[ImGuiMouseButton_Left];	// where the button went down, not where the mouse is by now
-			gizmoStartPosition = _position;
-			gizmoStartRotation = _currentRotation;
-			gizmoStartScale = _currentScale;
+			gizmoStartPosition = _target->GetPosition();
+			gizmoStartRotation = _target->GetRotation().ToDegrees();
+			gizmoStartScale = _target->GetScale();
 			_captureGroup();
 			LOG(VerbosityType::VeryVerbose, "Gizmo: drag started on handle " + std::to_string(static_cast<int>(_id)));
 		}
@@ -171,6 +183,11 @@ void EditorLayer::DrawGizmo(const ImVec2& _min, const ImVec2& _max)
 			FVector2 _next = gizmoStartPosition;
 			if (!_dragY) _next.x += _now.x - _start.x;
 			if (!_dragX) _next.y += _now.y - _start.y;
+			if (_snap)
+			{
+				if (!_dragY) _next.x = std::round(_next.x / _grid) * _grid;
+				if (!_dragX) _next.y = std::round(_next.y / _grid) * _grid;
+			}
 			_target->SetPosition(_next);
 		}
 	}

@@ -96,7 +96,7 @@ Float Krampus::TimerManager::Update()
         smoothedFPS = (1.0f - _smoothingFactor) * smoothedFPS + _smoothingFactor * fps;
     }
 
-    UpdateTimers();
+    if (!GetWorld()->IsGamePaused()) UpdateTimers();
 
     return deltaTime;
 }

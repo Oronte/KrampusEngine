@@ -33,6 +33,26 @@ namespace Krampus
 		/// <summary>Used by scenes when they load the actor. Two actors of a level must not have the same id.</summary>
 		void SetId(const std::uint64_t _id) { id = _id; }
 
+		// Editor only (the eye and the lock of the Hierarchy), saved in the scene. The game ignores them.
+		Bool editorHidden = false;	// not drawn while the editor camera looks, and not picked in the Viewport
+		Bool editorLocked = false;	// not picked in the Viewport (the Hierarchy still selects it)
+
+		/// <returns>True when it or a parent is hidden in the editor.</returns>
+		[[nodiscard]] Bool IsHiddenInEditor() const
+		{
+			for (const Actor* _actor = this; _actor; _actor = _actor->GetParent())
+				if (_actor->editorHidden) return true;
+			return false;
+		}
+
+		/// <returns>True when it or a parent is locked in the editor.</returns>
+		[[nodiscard]] Bool IsLockedInEditor() const
+		{
+			for (const Actor* _actor = this; _actor; _actor = _actor->GetParent())
+				if (_actor->editorLocked) return true;
+			return false;
+		}
+
 		friend class ActorManager;
 
 	protected:

@@ -104,8 +104,10 @@ namespace Krampus
 		TextureExtensionType	textureType	= TextureExtensionType::PNG;
 		std::string				polygonName	= ShapeAssets::DEFAULT_NAME;	// kept when the shape is a circle or a rectangle, for when it turns back
 		ListenerHandle			shapeSavedHandle;							// the polygon follows the Shape Editor's saves
+		FVector2				pivot		= FVector2(0.5f, 0.5f);			// point of a rectangle or circle put on the position (0..1 of its size)
 
 		void ListenToShapeSaves();
+		void ApplyPivot();
 
 	public:
 		/// <summary>
@@ -172,8 +174,15 @@ namespace Krampus
 			return polygonName;
 		}
 
-		/// <returns>The points drawn (the polygon of the shape for a polygon, its outline for a circle or a rectangle).</returns>
+		/// <returns>The points drawn (the polygon of the shape for a polygon, its outline for a circle or a rectangle), around the position.</returns>
 		Polygon2D GetOutline() const;
+
+		/// <summary>
+		/// Point of a rectangle or circle that sits on the position and that it turns around, in fractions of its size:
+		/// (0, 0) top left, (0.5, 0.5) the middle (default), (0.5, 1) the middle of the bottom. A polygon keeps the (0, 0) of its points.
+		/// </summary>
+		void SetPivot(const FVector2& _pivot);
+		[[nodiscard]] const FVector2& GetPivot() const { return pivot; }
 
 		/// <summary>
 		/// Sets the dimensions of the rectangular shape.

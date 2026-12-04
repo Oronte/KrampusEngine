@@ -39,4 +39,9 @@ namespace Krampus::ContentInternal
 	std::string MoveEntry(const std::filesystem::path& _source, const std::filesystem::path& _folder);
 	std::string PrintablePath(const std::filesystem::path& _path);
 	std::vector<std::filesystem::path> ImportDropped(const std::vector<std::filesystem::path>& _paths, const std::filesystem::path& _folder);
+
+	// ContentFavorites.cpp: folders pinned at the top of the folder tree
+	bool IsFavorite(const std::filesystem::path& _folder);
+	void FavoriteMenuItem(const std::filesystem::path& _folder);
+	void DrawFavorites(std::filesystem::path& _current);
 }

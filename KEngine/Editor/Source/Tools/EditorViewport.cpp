@@ -23,6 +23,10 @@
 #include "Actors/Actor.h"
 #include "UI/Widgets/Widget.h"
 #include "Graphics/Shapes/ShapeAssets.h"
+#include "Reflection/Reflection.h"
+#include "EditorScene.h"
+#include "EditorWidgets.h"
+#include "ContentInternal.h"
 
 using namespace Krampus;
 
@@ -58,10 +62,14 @@ void EditorLayer::DrawViewport()
 			const ImVec2 _max = ImGui::GetItemRectMax();
 			window.SetMouseViewport(sf::FloatRect({ _min.x, _min.y }, { _max.x - _min.x, _max.y - _min.y }));
 			viewportHovered = ImGui::IsItemHovered();
+			DropContentOnViewport(_min, _max);	// right after the picture: the drop target is the last item
 			MoveCamera(_min, _max);
+			NudgeSelection();
+			DrawGrid(_min, _max);
 			DrawSelectionOutlines(_min, _max);
 			DrawBillboards(_min, _max);	// under the gizmo
 			DrawGizmo(_min, _max);
+			DrawViewportToolbar(_min, _max);	// before the pick: a click on it is not a pick
 			PickInViewport(_min, _max);	// after the gizmo: a click on one of its handles is not a pick
 			BoxSelectInViewport(_min, _max);
 			DrawViewportOverlay(_min, _max);
@@ -69,6 +77,51 @@ void EditorLayer::DrawViewport()
 	}
 	ImGui::End();
 	ImGui::PopStyleVar();
+}
+
+void EditorLayer::DropContentOnViewport(const ImVec2& _min, const ImVec2& _max)
+{
+	if (context.playing || !ImGui::BeginDragDropTarget()) return;
+	const ImGuiPayload* _payload = ImGui::AcceptDragDropPayload(ContentInternal::DRAG_CONTENT);
+	const std::filesystem::path _file(_payload ? static_cast<const char*>(_payload->Data) : "");	// before EndDragDropTarget: it frees the payload
+	ImGui::EndDragDropTarget();
+	if (_file.empty()) return;
+
+	const ContentInternal::Kind _kind = ContentInternal::KindOf(std::filesystem::directory_entry(_file));
+	if (_kind == ContentInternal::Kind::Scene)
+	{
+		RequestOpenScene(context, _file);
+		return;
+	}
+	Level* _level = context.GetLevel();
+	ClassInfo* _actorClass = ClassRegistry::Find("EmptyActor");
+	ClassInfo* _spriteClass = ClassRegistry::Find("SpriteComponent");
+	const std::filesystem::path _relative = _file.lexically_relative("Content/Textures");
+	if (_kind != ContentInternal::Kind::Texture || _relative.empty() || *_relative.begin() == ".." || !_level || !_actorClass || !_spriteClass)
+	{
+		LOG_WARNING("Viewport: only a picture of Content/Textures (a sprite) or a scene can be dropped here, not " + _file.generic_string());
+		return;
+	}
+
+	// Where the mouse is, in the world (the picture fills the window once scaled).
+	const ImVec2 _mouse = ImGui::GetIO().MousePos;
+	const sf::Vector2f _windowSize(window.GetRenderWindow().getSize());
+	const sf::Vector2i _pixel(static_cast<int>((_mouse.x - _min.x) * _windowSize.x / (_max.x - _min.x)), static_cast<int>((_mouse.y - _min.y) * _windowSize.y / (_max.y - _min.y)));
+	const sf::Vector2f _world = window.GetRenderWindow().mapPixelToCoords(_pixel, context.GetCameraView(_windowSize));
+
+	context.history.Record(context, "Add " + _file.stem().string());
+	Actor* _actor = _actorClass->factory(_level);
+	_actor->SetName(_file.stem().string());
+	_actor->SetPosition(FVector2(_world.x, _world.y));
+	if (SpriteComponent* _sprite = Cast<SpriteComponent>(_spriteClass->componentFactory(_actor)))
+	{
+		for (const PropertyInfo& _property : _spriteClass->GetOwnProperties())	// as the Inspector sets it
+			if (_property.name == "texture") _property.set(_sprite, PropertyValue(_relative.generic_string()));
+		const UVector2 _size = _sprite->GetShapeObject()->GetTextureRef().GetSize();
+		if (_size.x > 0 && _size.y > 0) _sprite->SetSize(FVector2(static_cast<float>(_size.x), static_cast<float>(_size.y)));
+	}
+	context.Select(_actor);
+	LOG(VerbosityType::Log, "Viewport: sprite actor made from " + _file.generic_string());
 }
 
 // A left click on the picture (not on the gizmo) selects the actor under the mouse: inside the box2d shape of its PhysicsComponent
@@ -93,7 +146,7 @@ void EditorLayer::PickInViewport(const ImVec2& _min, const ImVec2& _max)
 	std::vector<Hit> _hits;
 	for (const std::unique_ptr<Actor>& _actor : _level->GetActorManager().GetActors())
 	{
-		if (!_actor->IsActive()) continue;
+		if (!_actor->IsActive() || _actor->IsHiddenInEditor() || _actor->IsLockedInEditor()) continue;
 		bool _hit = false;
 		int _zOrder = -1;
 		if (PhysicsComponent* _physics = _actor->GetComponent<PhysicsComponent>())
@@ -114,7 +167,7 @@ void EditorLayer::PickInViewport(const ImVec2& _min, const ImVec2& _max)
 	// Billboard icons before shapes: they are drawn over the scene, and are the way to reach actors nothing shows.
 	std::vector<Actor*> _order;
 	for (auto _icon = billboardRects.rbegin(); _icon != billboardRects.rend(); ++_icon)
-		if (_mouse.x >= _icon->second.x && _mouse.y >= _icon->second.y && _mouse.x <= _icon->second.z && _mouse.y <= _icon->second.w)
+		if (!_icon->first->IsLockedInEditor() && _mouse.x >= _icon->second.x && _mouse.y >= _icon->second.y && _mouse.x <= _icon->second.z && _mouse.y <= _icon->second.w)
 			_order.push_back(_icon->first);
 	for (const Hit& _hit : _hits)
 		if (std::find(_order.begin(), _order.end(), _hit.actor) == _order.end()) _order.push_back(_hit.actor);
@@ -178,6 +231,7 @@ void EditorLayer::BoxSelectInViewport(const ImVec2& _min, const ImVec2& _max)
 	if (!ImGui::GetIO().KeyCtrl) context.Select(nullptr);
 	for (const std::unique_ptr<Actor>& _actor : _level->GetActorManager().GetActors())
 	{
+		if (_actor->IsHiddenInEditor() || _actor->IsLockedInEditor()) continue;
 		const FVector2 _position = _actor->GetPosition();
 		const sf::Vector2i _pixel = window.GetRenderWindow().mapCoordsToPixel(sf::Vector2f(_position.x, _position.y), _view);
 		const ImVec2 _screen(_min.x + _pixel.x * (_max.x - _min.x) / _windowSize.x, _min.y + _pixel.y * (_max.y - _min.y) / _windowSize.y);
@@ -256,7 +310,7 @@ void EditorLayer::DrawBillboards(const ImVec2& _min, const ImVec2& _max)
 	for (const std::unique_ptr<Actor>& _actor : _level->GetActorManager().GetActors())
 	{
 		BillboardComponent* _billboard = _actor->GetComponent<BillboardComponent>();
-		if (!_billboard || !_billboard->IsActive()) continue;
+		if (!_billboard || !_billboard->IsActive() || _actor->IsHiddenInEditor()) continue;
 
 		const FVector2 _position = _actor->GetPosition();
 		const sf::Vector2i _pixel = window.GetRenderWindow().mapCoordsToPixel(sf::Vector2f(_position.x, _position.y), _view);
@@ -313,7 +367,9 @@ void EditorLayer::DrawViewportOverlay(const ImVec2& _min, const ImVec2& _max)
 		const ImU32 _play = EditorTheme::GetU32(EditorTheme::Custom::PlayMode);
 		_draw->AddRect(_min, _max, _play, 0.f, 0, 3.f * _scale);
 
-		const std::string _text = "PLAYING  -  " + Shortcuts::Text("Play / Stop") + " or Stop to go back to the scene";
+		const std::string _text = context.engine->IsGamePaused()
+			? "PAUSED  -  " + Shortcuts::Text("Pause / Resume") + ": resume   " + Shortcuts::Text("Next Frame") + ": next frame"
+			: "PLAYING  -  " + Shortcuts::Text("Play / Stop") + " or Stop to go back to the scene";
 		const char* _label = _text.c_str();
 		const ImVec2 _size = ImGui::CalcTextSize(_label);
 		const ImVec2 _at(_min.x + (_max.x - _min.x - _size.x) * 0.5f, _min.y + 8.f * _scale);
@@ -322,8 +378,19 @@ void EditorLayer::DrawViewportOverlay(const ImVec2& _min, const ImVec2& _max)
 		return;
 	}
 
-	const std::string _text = "Right mouse: move   Wheel: zoom   " + Shortcuts::Text("Focus Selection") + ": focus      Zoom "
+	std::string _text = "Right mouse: move   Wheel: zoom   " + Shortcuts::Text("Focus Selection") + ": focus   Alt+drag: duplicate      Zoom "
 		+ std::to_string(static_cast<int>(std::round(context.cameraZoom * 100.f))) + "%";
+	if (viewportHovered && context.cameraReady)
+	{
+		// The world point under the mouse, through the editor camera.
+		const sf::Vector2f _windowSize(window.GetRenderWindow().getSize());
+		const float _perPixel = _windowSize.x / std::max(_max.x - _min.x, 1.f) / std::max(context.cameraZoom, 0.01f);
+		const ImVec2 _mouse = ImGui::GetIO().MousePos;
+		char _where[64];
+		std::snprintf(_where, sizeof(_where), "   X %.0f  Y %.0f", context.cameraCenter.x + (_mouse.x - (_min.x + _max.x) * 0.5f) * _perPixel,
+			context.cameraCenter.y + (_mouse.y - (_min.y + _max.y) * 0.5f) * _perPixel);
+		_text += _where;
+	}
 	const char* _hint = _text.c_str();
 	const ImVec2 _size = ImGui::CalcTextSize(_hint);
 	const ImVec2 _at(_min.x + 10.f * _scale, _max.y - _size.y - 10.f * _scale);
@@ -331,51 +398,3 @@ void EditorLayer::DrawViewportOverlay(const ImVec2& _min, const ImVec2& _max)
 	_draw->AddText(_at, viewportHovered ? IM_COL32(230, 232, 235, 255) : IM_COL32(230, 232, 235, 140), _hint);
 }
 
-// The editor camera, like Unreal's: hold the right mouse button (or the middle one) and move the mouse to slide the view, 
-// turn the wheel to zoom where the mouse points, F to look at the selection.
-void EditorLayer::MoveCamera(const ImVec2& _min, const ImVec2& _max)
-{
-	ImGuiIO& _io = ImGui::GetIO();
-	if (context.playing || !context.cameraReady) { cameraDragging = false; return; }
-
-	const sf::Vector2f	_windowSize(window.GetRenderWindow().getSize());
-	const float			_pixels = (_max.x - _min.x) > 1.f ? _windowSize.x / (_max.x - _min.x) : 1.f;	// window pixels per screen pixel of the picture
-	const bool			_over = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(_min, _max);
-
-	if (!cameraDragging && _over && gizmoAxis < 0 && (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsMouseClicked(ImGuiMouseButton_Middle)))
-	{
-		cameraDragging = true;
-		LOG(VerbosityType::VeryVerbose, "Camera: editor camera drag started");
-	}
-	if (cameraDragging && !ImGui::IsMouseDown(ImGuiMouseButton_Right) && !ImGui::IsMouseDown(ImGuiMouseButton_Middle))
-	{
-		cameraDragging = false;
-		LOG(VerbosityType::Verbose, "Camera: editor camera at (" + std::to_string(context.cameraCenter.x) + ", " + std::to_string(context.cameraCenter.y) + ") zoom " + std::to_string(context.cameraZoom));
-	}
-
-	const float _zoom = std::max(context.cameraZoom, 0.01f);
-	if (cameraDragging)
-	{
-		context.cameraCenter.x -= _io.MouseDelta.x * _pixels / _zoom;
-		context.cameraCenter.y -= _io.MouseDelta.y * _pixels / _zoom;
-	}
-
-	if (_over && _io.MouseWheel != 0.f && !_io.WantTextInput)
-	{
-		// Zoom around the mouse: the point of the world under it stays under it.
-		const ImVec2 _middle((_min.x + _max.x) * 0.5f, (_min.y + _max.y) * 0.5f);
-		const float _offsetX = (_io.MousePos.x - _middle.x) * _pixels;
-		const float _offsetY = (_io.MousePos.y - _middle.y) * _pixels;
-		const FVector2 _world(context.cameraCenter.x + _offsetX / _zoom, context.cameraCenter.y + _offsetY / _zoom);
-
-		const float _newZoom = std::clamp(_zoom * std::pow(1.15f, _io.MouseWheel), 0.05f, 20.f);
-		context.cameraZoom = _newZoom;
-		context.cameraCenter = FVector2(_world.x - _offsetX / _newZoom, _world.y - _offsetY / _newZoom);
-	}
-
-	if (_over && !cameraDragging && context.selected && !_io.WantTextInput && Shortcuts::Pressed("Focus Selection"))
-	{
-		context.cameraCenter = context.selected->GetPosition();
-		LOG(VerbosityType::Log, "Camera: editor camera on " + context.selected->GetName());
-	}
-}

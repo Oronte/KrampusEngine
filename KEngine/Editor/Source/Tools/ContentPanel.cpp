@@ -197,7 +197,10 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 
 		// ---- Left: folder tree.
 		if (ImGui::BeginChild("##folders", ImVec2(170.f, 0.f), ImGuiChildFlags_Borders))
+		{
+			DrawFavorites(_current);
 			DrawFolderTree(CONTENT_DIRECTORY, _current, true);
+		}
 		ImGui::EndChild();
 		ImGui::SameLine();
 
@@ -327,6 +330,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 					}
 					if (ImGui::MenuItem("Show in Explorer")) ShowInExplorer(_entry.path());
 					if (ImGui::MenuItem("Copy Path")) ImGui::SetClipboardText(_entry.path().generic_string().c_str());
+					if (_kind == Kind::Folder) FavoriteMenuItem(_entry.path());
 					ImGui::Separator();
 					if (ImGui::MenuItem("Rename", Shortcuts::Text("Rename File").c_str(), false, CanDelete(_entry.path())))
 					{
@@ -374,6 +378,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 				if (ImGui::MenuItem("New Folder"))
 					_selected = NewFolderIn(_current);
 				if (ImGui::MenuItem("Show in Explorer")) ShowInExplorer(_current);
+				FavoriteMenuItem(_current);
 				ImGui::EndPopup();
 			}
 

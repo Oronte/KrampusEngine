@@ -123,42 +123,55 @@ void EditHistory::Restore(EditorContext& _context, const Entry& _entry)
 	lastKey.clear();
 }
 
-bool EditHistory::Undo(EditorContext& _context)
+// Each step jumped over goes to the other list with the scene as it was there, so it can be gone back to; the last one is put back.
+bool EditHistory::Move(EditorContext& _context, std::vector<Entry>& _from, std::vector<Entry>& _to, int _steps, const char* _verb)
 {
-	if (!CanUndo() || _context.playing) return false;
+	if (_from.empty() || pending || _context.playing) return false;
+	_steps = std::clamp(_steps, 1, static_cast<int>(_from.size()));
 
-	const Entry _target = undoStack.back();
-	undoStack.pop_back();
-
-	Entry _now;
-	_now.file = Snapshot(_context);
-	_now.label = _target.label;
-	_now.selection = SelectionOf(_context);
-	if (!_now.file.empty()) redoStack.push_back(_now);
-	++_context.sceneChanges;
-
-	LOG_MSG("Undo: " + _target.label);
-	Restore(_context, _target);
+	Entry _above;
+	_above.file = Snapshot(_context);
+	_above.selection = SelectionOf(_context);
+	for (int _i = 0; _i < _steps; ++_i)
+	{
+		const Entry _target = _from.back();
+		_from.pop_back();
+		_above.label = _target.label;
+		if (!_above.file.empty()) _to.push_back(_above);
+		if (_i + 1 < _steps)
+		{
+			_above = _target;
+			continue;
+		}
+		++_context.sceneChanges;
+		LOG_MSG(std::string(_verb) + ": " + _target.label + (_steps > 1 ? " (" + std::to_string(_steps) + " steps)" : std::string()));
+		Restore(_context, _target);
+	}
 	return true;
 }
 
-bool EditHistory::Redo(EditorContext& _context)
+bool EditHistory::Undo(EditorContext& _context, const int& _steps)
 {
-	if (!CanRedo() || _context.playing) return false;
+	return Move(_context, undoStack, redoStack, _steps, "Undo");
+}
 
-	const Entry _target = redoStack.back();
-	redoStack.pop_back();
+bool EditHistory::Redo(EditorContext& _context, const int& _steps)
+{
+	return Move(_context, redoStack, undoStack, _steps, "Redo");
+}
 
-	Entry _now;
-	_now.file = Snapshot(_context);
-	_now.label = _target.label;
-	_now.selection = SelectionOf(_context);
-	if (!_now.file.empty()) undoStack.push_back(_now);
-	++_context.sceneChanges;
+std::vector<std::string> EditHistory::UndoLabels() const
+{
+	std::vector<std::string> _labels;
+	for (const Entry& _entry : undoStack) _labels.push_back(_entry.label);
+	return _labels;
+}
 
-	LOG_MSG("Redo: " + _target.label);
-	Restore(_context, _target);
-	return true;
+std::vector<std::string> EditHistory::RedoLabels() const
+{
+	std::vector<std::string> _labels;
+	for (auto _it = redoStack.rbegin(); _it != redoStack.rend(); ++_it) _labels.push_back(_it->label);
+	return _labels;
 }
 
 void EditHistory::Update(EditorContext& _context)

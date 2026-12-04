@@ -60,6 +60,11 @@ namespace
 		if (!_context.scenePath.empty() && !_context.playing)
 			_add("Scene", "Save Scene", [&]() { SaveScene(_context, _context.scenePath); });
 		_add("Game", _context.playing ? "Stop" : "Play", [&]() { if (_context.playing) Stop(_context); else Play(_context); });
+		if (_context.playing)
+		{
+			_add("Game", _context.engine->IsGamePaused() ? "Resume" : "Pause", [&]() { TogglePause(_context); });
+			_add("Game", "Next Frame", [&]() { StepFrame(_context); });
+		}
 		if (!IsCompiling())
 		{
 			_add("Game", "Compile", []() { StartCompile(); });
@@ -68,12 +73,14 @@ namespace
 		_add("Game", "Open Solution", []() { OpenSolution(); });
 		_add("Edit", "Undo", [&]() { _context.history.Undo(_context); });
 		_add("Edit", "Redo", [&]() { _context.history.Redo(_context); });
+		_add("Edit", "History", []() { OpenHistoryWindow(); });
 
 		_add("Tools", "Gameplay Tags", []() { OpenGameplayTagsWindow(); });
 		_add("Tools", "Network", []() { OpenNetworkWindow(); });
 		_add("Tools", "Profiler", []() { OpenProfiler(); });
 		_add("Tools", "Animation Editor", []() { OpenAnimationEditor(); });
 		_add("Tools", "Animation Graph", []() { OpenAnimationGraph(); });
+		_add("Tools", "Sprite Editor", []() { OpenSpriteEditor(); });
 		_add("Tools", "Shape Editor", []() { OpenShapeEditor(); });
 		_add("Tools", "Curve Editor", []() { OpenCurveEditor(); });
 		_add("Tools", "Shader Editor", []() { OpenShaderEditor(); });

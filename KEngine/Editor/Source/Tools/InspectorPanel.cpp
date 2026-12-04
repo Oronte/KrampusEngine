@@ -48,6 +48,106 @@ namespace Krampus::InspectorInternal
 		}, _value);
 	}
 
+	// ---- Right click on a property: Copy, Paste, Reset to default.
+	namespace {
+	struct PropertyMenuState
+	{
+		bool			hasCopy		= false;
+		PropertyType	copyType	= PropertyType::Bool;
+		size_t			copyNames	= 0;	// an Enum or Flags value only goes to one with as many names
+		PropertyValue	copy;
+		// Values of a fresh object of each class (as + Add Actor / Add Component / Add Widget makes it), read once.
+		std::unordered_map<std::string, std::unordered_map<std::string, PropertyValue>>	defaults;
+	} propertyMenu;
+
+	// Spawns a throwaway object of the class in the level, reads its values and destroys it at once (never saved, never in the undo).
+	const std::unordered_map<std::string, PropertyValue>* DefaultsOf(IGameObject& _object)
+	{
+		const std::string _class = _object.ClassName();
+		if (const auto _known = propertyMenu.defaults.find(_class); _known != propertyMenu.defaults.end()) return &_known->second;
+		const ClassInfo* _info = ClassRegistry::Find(_class);
+		Level* _level = g_historyContext ? g_historyContext->GetLevel() : nullptr;
+		if (!_info || !_level || g_historyContext->playing) return nullptr;
+
+		IGameObject* _fresh = nullptr;
+		Actor* _holder = nullptr;
+		Widget* _widget = nullptr;
+		if (_info->factory)
+			_fresh = _holder = _info->factory(_level);
+		else if (_info->componentFactory)
+		{
+			const ClassInfo* _empty = ClassRegistry::Find("EmptyActor");
+			if (_empty && _empty->factory && (_holder = _empty->factory(_level))) _fresh = _info->componentFactory(_holder);
+		}
+		else if (_info->widgetFactory)
+			_fresh = _widget = _info->widgetFactory(_level);
+
+		std::unordered_map<std::string, PropertyValue> _values;
+		if (_fresh)
+			for (const PropertyInfo* _property : _info->GetProperties())
+				if (!_property->IsReference()) _values[_property->name] = _property->get(_fresh);
+		if (_holder) _holder->Destroy();
+		if (_widget) _widget->Destroy();
+		if (!_fresh) return nullptr;
+		LOG(VerbosityType::Verbose, "Inspector: default values of " + _class + " read");
+		return &(propertyMenu.defaults[_class] = std::move(_values));
+	}
+
+	/// <returns>True when the property gets the menu: its editor has no right click of its own and its value can be copied.</returns>
+	bool HasPropertyMenu(const PropertyInfo& _property)
+	{
+		switch (_property.type)
+		{
+		case PropertyType::Events: case PropertyType::InputBindings: case PropertyType::MessageBindings:
+		case PropertyType::GameplayTag: case PropertyType::GameplayTagContainer: case PropertyType::GameplayTagQuery:
+		case PropertyType::ActorRef: case PropertyType::ComponentRef:
+			return false;
+		default:
+			return true;
+		}
+	}
+
+	/// <returns>True when the value was changed (pasted or reset).</returns>
+	bool DrawPropertyMenu(const PropertyInfo& _property, IGameObject& _object, PropertyValue& _value)
+	{
+		if (!HasPropertyMenu(_property) || !ImGui::BeginPopupContextItem(("##propertyMenu" + _property.name).c_str())) return false;
+		bool _changed = false;
+
+		if (ImGui::MenuItem("Copy"))
+		{
+			propertyMenu.hasCopy = true;
+			propertyMenu.copyType = _property.type;
+			propertyMenu.copyNames = _property.flagNames.size();
+			propertyMenu.copy = _value;
+			ImGui::SetClipboardText(ValueText(_value).c_str());
+		}
+		EditorUI::Tooltip("Keeps this value, to paste it on a property of the same type (any object). Also copied as text.");
+
+		const bool _canPaste = propertyMenu.hasCopy && propertyMenu.copyType == _property.type && propertyMenu.copyNames == _property.flagNames.size() && !_property.readOnly;
+		if (ImGui::MenuItem("Paste", propertyMenu.hasCopy ? ValueText(propertyMenu.copy).c_str() : nullptr, false, _canPaste))
+		{
+			_value = propertyMenu.copy;
+			_changed = true;
+		}
+		EditorUI::Tooltip("Puts the copied value here. Only from a property of the same type.");
+
+		if (g_historyContext)
+		{
+			const PropertyValue* _default = nullptr;
+			if (const auto* _defaults = DefaultsOf(_object))
+				if (const auto _found = _defaults->find(_property.name); _found != _defaults->end()) _default = &_found->second;
+			if (ImGui::MenuItem("Reset to default", _default ? ValueText(*_default).c_str() : nullptr, false, _default && !_property.readOnly))
+			{
+				_value = *_default;
+				_changed = true;
+			}
+			EditorUI::Tooltip("Back to the value a new object of this class has.");
+		}
+		ImGui::EndPopup();
+		return _changed;
+	}
+	}
+
 	// ---- Event lists (like Unity events): which function of which object is called when something happens.
 	void DrawProperty(const PropertyInfo& _property, IGameObject& _object)
 	{
@@ -182,6 +282,7 @@ namespace Krampus::InspectorInternal
 		if (!_property.tooltip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)
 			&& ImGui::GetIO().MousePos.y < ImGui::GetItemRectMin().y + ImGui::GetFrameHeightWithSpacing())
 			EditorUI::ShowTooltip(_property.tooltip.c_str());
+		if (DrawPropertyMenu(_property, _object, _value)) _changed = true;
 
 		if (_changed && !_property.readOnly)
 		{

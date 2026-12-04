@@ -2,6 +2,7 @@
 #include "EditorTools.h"
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
+#include "SpriteTools.h"
 #include "Actors/Actor.h"
 #include "Components/AnimationComponent.h"
 #include "Components/AnimationComponentSM.h"
@@ -147,6 +148,7 @@ namespace
 		bool		defining		= false;	// ... and moved: a new first frame is being drawn
 		int			gridColumns	= 4;
 		int			gridRows		= 1;
+		SpriteTools::FrameTools	tools;			// transparency, pivot and collider of the frame shown
 	} state;
 
 	void Edit(EditorContext& _context, const Target& _target, const char* _what)
@@ -227,6 +229,9 @@ namespace
 						(static_cast<int>(_row + _col) % 2) ? Color(70, 70, 74) : Color(52, 52, 56));
 		}
 		_draw->AddImage(TextureId(*_texture), _p0, _p1);
+		if (state.tools.showTransparent)
+			if (const sf::Texture* _mask = SpriteTools::TransparencyMask(state.view.texture, state.tools.threshold))
+				_draw->AddImage(TextureId(*_mask), _p0, _p1);
 		_draw->AddRect(_p0, _p1, Color(120, 120, 130));
 
 		// Frames: the ones on screen only, and their number only while there is room for it.
@@ -406,11 +411,14 @@ namespace
 		ImGui::EndChild();
 	}
 
-	void DrawPreview(const sf::Texture& _texture, const AnimationClip& _clip, const ImVec2& _box)
+	// The frame shown, with the pivot of the clip (or of the sprite). A click in it sets the clip's own pivot.
+	void DrawPreview(EditorContext& _context, Target& _target, const sf::Texture& _texture, const ImVec2& _box)
 	{
+		AnimationClip& _clip = *_target.clip;
 		const int _count = static_cast<int>(_clip.frameCount);
 		const ImVec2 _min = ImGui::GetCursorScreenPos();
-		ImGui::Dummy(_box);
+		ImGui::InvisibleButton("##preview", _box);
+		const bool _clicked = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
 		ImDrawList* _draw = ImGui::GetWindowDrawList();
 		_draw->AddRectFilled(_min, ImVec2(_min.x + _box.x, _min.y + _box.y), Color(28, 28, 30));
 		_draw->AddRect(_min, ImVec2(_min.x + _box.x, _min.y + _box.y), Color(90, 90, 96));
@@ -422,10 +430,25 @@ namespace
 		const float _scale = std::min((_box.x - 8.f) / _frame.w, (_box.y - 8.f) / _frame.h);
 		const ImVec2 _half = ImVec2(_frame.w * _scale * 0.5f, _frame.h * _scale * 0.5f);
 		const ImVec2 _center = ImVec2(_min.x + _box.x * 0.5f, _min.y + _box.y * 0.5f);
+		const ImVec2 _corner(_center.x - _half.x, _center.y - _half.y);
 		const float _textureWidth = static_cast<float>(_texture.getSize().x);
 		const float _textureHeight = static_cast<float>(_texture.getSize().y);
-		_draw->AddImage(TextureId(_texture), ImVec2(_center.x - _half.x, _center.y - _half.y), ImVec2(_center.x + _half.x, _center.y + _half.y),
+		_draw->AddImage(TextureId(_texture), _corner, ImVec2(_center.x + _half.x, _center.y + _half.y),
 			ImVec2(_frame.x / _textureWidth, _frame.y / _textureHeight), ImVec2((_frame.x + _frame.w) / _textureWidth, (_frame.y + _frame.h) / _textureHeight));
+
+		if (_clicked)
+		{
+			const ImVec2 _mouse = ImGui::GetIO().MousePos;
+			const FVector2 _pivot(std::clamp((_mouse.x - _corner.x) / (_half.x * 2.f), 0.f, 1.f), std::clamp((_mouse.y - _corner.y) / (_half.y * 2.f), 0.f, 1.f));
+			if (_pivot != _clip.pivot)
+			{
+				Edit(_context, _target, "pivot");
+				_clip.pivot = _pivot;
+				_target.apply();
+			}
+		}
+		const FVector2 _pivot = _clip.pivot.x >= 0.f ? _clip.pivot : (_target.shape ? _target.shape->GetPivot() : FVector2(0.5f, 0.5f));
+		SpriteTools::DrawPivot(_draw, ImVec2(_corner.x + _half.x * 2.f * _pivot.x, _corner.y + _half.y * 2.f * _pivot.y));
 	}
 
 	// Plays the preview with the real time, whatever the engine does: the level is frozen in the editor.
@@ -461,7 +484,8 @@ namespace
 		const int _count = static_cast<int>(_clip.frameCount);
 
 		if (_texture)
-			DrawPreview(*_texture, _clip, ImVec2(ImGui::GetContentRegionAvail().x, 170.f));
+			DrawPreview(_context, _target, *_texture, ImVec2(ImGui::GetContentRegionAvail().x, 170.f));
+		EditorUI::Tooltip("The frame shown. Click in it: this animation gets its own pivot there.");
 
 		const float _buttonWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.f) / 3.f;
 		if (ImGui::Button(state.playing ? "Pause" : "Play", ImVec2(_buttonWidth, 0.f)))
@@ -578,6 +602,13 @@ namespace
 			*_target.playOnBegin = _playOnBegin;
 		}
 		EditorUI::Tooltip("The component plays its start animation when the game starts.");
+
+		if (_texture && _count > 0)
+		{
+			const Frame _shown = FrameOf(_clip, std::clamp(state.frame, 0, _count - 1));
+			SpriteTools::DrawFrameTools(_context, state.tools, _clip, [&](const char* _what) { Edit(_context, _target, _what); }, _target.apply, state.view.texture,
+				IRect(IVector2(static_cast<int>(_shown.x), static_cast<int>(_shown.y)), IVector2(static_cast<int>(_shown.w), static_cast<int>(_shown.h))), _target.shape);
+		}
 
 		if (_texture)
 		{

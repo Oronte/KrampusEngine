@@ -25,6 +25,7 @@ namespace Krampus
 		LayerStack					layerStack;
 		EngineSettings				settings;
 		Bool						levelPaused = false;
+		Bool						gamePaused = false;
 		Event<>::ListenerHandle		handle;
 
 	public:
@@ -82,6 +83,20 @@ namespace Krampus
 		void SetLevelPaused(const Bool& _paused)
 		{
 			levelPaused = _paused;
+		}
+
+		/// <summary>
+		/// Pauses or resumes the game in Play (editor Pause button): no level update, no timers. Unlike SetLevelPaused, the game
+		/// is still running (not edit mode): IsLevelPaused stays false.
+		/// </summary>
+		void SetGamePaused(const Bool& _paused)
+		{
+			gamePaused = _paused;
+		}
+
+		Bool IsGamePaused() const
+		{
+			return gamePaused;
 		}
 
 		/// <summary>

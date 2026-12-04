@@ -26,6 +26,7 @@ namespace Krampus
         Int                 count       = 0;
         Float               duration    = 0.0f;
         std::vector<IRect>  sprites;
+        FVector2            pivot       = FVector2(-1.0f, -1.0f);   // set on the sprite while it plays; < 0: the sprite keeps its own
 
         /// <summary>
         /// Default constructor.
@@ -67,18 +68,21 @@ namespace Krampus
         Int         direction   = 0;            // ReadDirection: 0 row, 1 row reversed, 2 column, 3 column reversed
         Int         wrap        = 0;            // frames per line before going to the next one (down for a row, right for a column); 0 = one single line
         Bool        loop        = true;
+        FVector2    pivot       = FVector2(-1.0f, -1.0f);   // pivot of the sprite while this clip plays (0..1 of its size); < 0: the sprite's own
 
         AnimationData ToData() const
         {
-            return AnimationData(frameCount, duration,
+            AnimationData _data(frameCount, duration,
                 IRect(IVector2(static_cast<int>(frameOrigin.x), static_cast<int>(frameOrigin.y)), IVector2(static_cast<int>(frameSize.x), static_cast<int>(frameSize.y))),
                 loop, static_cast<ReadDirection>(static_cast<int>(direction)), wrap);
+            _data.pivot = pivot;
+            return _data;
         }
     };
 
     /// <summary>
     /// The list of clips of an animation component, written in one string so it can be saved in a scene:
-    /// clips are separated by ';', the values of a clip by '|' (name|frameCount|duration|originX|originY|width|height|direction|loop|wrap).
+    /// clips are separated by ';', the values of a clip by '|' (name|frameCount|duration|originX|originY|width|height|direction|loop|wrap|pivotX|pivotY, the last ones optional).
     /// </summary>
     struct AnimationClips
     {
@@ -92,6 +96,7 @@ namespace Krampus
                 if (!_text.empty()) _text += ';';
                 _text += std::format("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", _name, static_cast<int>(_clip.frameCount), static_cast<float>(_clip.duration),
                     _clip.frameOrigin.x, _clip.frameOrigin.y, _clip.frameSize.x, _clip.frameSize.y, static_cast<int>(_clip.direction), static_cast<bool>(_clip.loop) ? 1 : 0, static_cast<int>(_clip.wrap));
+                if (_clip.pivot.x >= 0.0f) _text += std::format("|{}|{}", _clip.pivot.x, _clip.pivot.y);
             }
             return _text;
         }
@@ -127,6 +132,7 @@ namespace Krampus
                         _clip.direction = Int(std::clamp(std::stoi(_values[7]), 0, 3));
                         _clip.loop = Bool(_values[8] != "0");
                         if (_values.size() > 9) _clip.wrap = Int(std::max(0, std::stoi(_values[9])));
+                        if (_values.size() > 11) _clip.pivot = FVector2(std::stof(_values[10]), std::stof(_values[11]));
                         _clips.push_back(_clip);
                     }
                     catch (const std::exception&) { }	// a damaged clip is skipped

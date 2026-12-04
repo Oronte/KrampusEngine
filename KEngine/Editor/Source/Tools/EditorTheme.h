@@ -28,6 +28,7 @@ namespace Krampus
 			PlayMode,		// menu bar, Stop button and Viewport border while the game runs
 			PlayButton,		// the Play button
 			Curve,			// the curves of the Curve Editor and their previews
+			Grid,			// lines of the Viewport grid
 			Count
 		};
 

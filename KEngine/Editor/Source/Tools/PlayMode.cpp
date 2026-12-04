@@ -25,6 +25,23 @@ void Krampus::Play(EditorContext& _context)
 
 	_context.playing = true;
 	_context.engine->SetLevelPaused(false);
+	_context.engine->SetGamePaused(false);
+}
+
+void Krampus::TogglePause(EditorContext& _context)
+{
+	if (!_context.playing) return;
+	const bool _paused = !_context.engine->IsGamePaused();
+	_context.engine->SetGamePaused(_paused);
+	_context.stepFrame = false;
+	LOG_MSG(_paused ? "Editor: game paused" : "Editor: game resumed");
+}
+
+void Krampus::StepFrame(EditorContext& _context)
+{
+	if (!_context.playing) return;
+	_context.engine->SetGamePaused(false);	// for the next frame only: EditorLayer::OnUpdate pauses again after it
+	_context.stepFrame = true;
 }
 
 void Krampus::Stop(EditorContext& _context)
@@ -34,6 +51,8 @@ void Krampus::Stop(EditorContext& _context)
 	LOG_MSG("Editor: Stop (the scene goes back to how it was before Play)");
 
 	_context.playing = false;
+	_context.stepFrame = false;
+	_context.engine->SetGamePaused(false);
 	_context.engine->SetLevelPaused(true);
 	_context.engine->GetNetwork()->Disconnect();	// the network game ends with the play session
 	_context.selected = nullptr;

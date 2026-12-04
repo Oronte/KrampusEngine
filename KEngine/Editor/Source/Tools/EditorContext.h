@@ -20,7 +20,8 @@ namespace Krampus
 		Actor*						selected	= nullptr;
 		Widget*						selectedWidget	= nullptr;	// a HUD widget is selected instead of an actor
 		bool						playing		= false;	// the level runs (Play) or is frozen (edit mode)
-		bool						hasSnapshot	= false;	// the scene was saved at Play and is restored at Stop
+		bool						hasSnapshot	= false;
+		bool						stepFrame	= false;	// Next Frame: the game runs one frame, then pauses again	// the scene was saved at Play and is restored at Stop
 		bool						settingsOpen	= false;	// the Settings window is shown
 		int							settingsPage	= 0;		// section shown in it
 		std::filesystem::path		scenePath;	// scene being edited, empty until it is saved once
@@ -42,6 +43,7 @@ namespace Krampus
 		bool						cameraReady	= false;	// false until it has been put at the center of the window once
 		FVector2					cameraCenter;			// world position seen at the middle of the Viewport
 		float						cameraZoom	= 1.f;		// 2 = twice as close
+		bool						focusRequested	= false;	// the Viewport frames the selection next frame (double click in the Hierarchy)
 
 		/// <returns>The level shown in the Viewport.</returns>
 		Level* GetLevel() const;
@@ -79,6 +81,10 @@ namespace Krampus
 	inline const std::filesystem::path		PLAY_SNAPSHOT_PATH	= EDITOR_SAVED_DIRECTORY / "_play_snapshot.ka7";	// scene saved at Play, restored at Stop
 	inline const std::filesystem::path		RELOAD_BACKUP_PATH	= EDITOR_SAVED_DIRECTORY / "_reload_backup.ka7";	// scene being edited, saved before the game is reloaded
 	inline const std::filesystem::path		SESSION_FILE		= EDITOR_SAVED_DIRECTORY / "session.txt";			// path of that scene
+	inline const std::filesystem::path		AUTOSAVE_PATH		= EDITOR_SAVED_DIRECTORY / "_autosave.ka7";		// unsaved changes, every few minutes (deleted at a normal exit)
+	inline const std::filesystem::path		AUTOSAVE_INFO		= EDITOR_SAVED_DIRECTORY / "_autosave.txt";		// path of that scene and time of the save
+	inline const std::filesystem::path		RECENT_SCENES_FILE	= EDITOR_DATA_DIRECTORY / "RecentScenes.txt";		// File > Recent Scenes, newest first
+	inline const std::filesystem::path		CONTENT_FAVORITES_FILE	= EDITOR_DATA_DIRECTORY / "ContentFavorites.txt";	// folders pinned at the top of the Content panel
 
 	/// <returns>True for a path that has an _internal folder in it (engine and editor files, hidden from the Content panel).</returns>
 	inline bool IsInternalPath(const std::filesystem::path& _path)

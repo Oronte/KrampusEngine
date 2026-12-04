@@ -45,8 +45,8 @@ namespace Krampus
 		/// <summary>Registers the actions of the editor and reads the file. Call once.</summary>
 		static void Initialize();
 
-		/// <returns>True on the frame the shortcut of the action is pressed.</returns>
-		static bool Pressed(const std::string& _id);
+		/// <returns>True on the frame the shortcut of the action is pressed (and, with _repeat, again while it is held).</returns>
+		static bool Pressed(const std::string& _id, const bool& _repeat = false);
 
 		/// <returns>"Ctrl+S" for a menu item, empty if the action is not bound.</returns>
 		static std::string Text(const std::string& _id);

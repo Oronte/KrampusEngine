@@ -27,6 +27,12 @@ namespace Krampus
 	/// <summary>Opens the Network window (host, join, players, messages).</summary>
 	void OpenNetworkWindow();
 	void OpenProfiler();
+	/// <summary>Opens the Sprite Editor (Tools > Sprite Editor): transparency, trim, pivot and collider of the selected actor's sprite.</summary>
+	void OpenSpriteEditor();
+	void DrawSpriteEditor(EditorContext& _context);
+	/// <summary>Opens the History window (Edit > History): the undo steps, a click goes back or forward to one.</summary>
+	void OpenHistoryWindow();
+	void DrawHistoryWindow(EditorContext& _context);
 	void DrawProfiler(EditorContext& _context);
 	void DrawNetworkWindow(EditorContext& _context);
 

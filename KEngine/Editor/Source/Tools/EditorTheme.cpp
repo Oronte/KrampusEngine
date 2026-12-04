@@ -50,6 +50,7 @@ namespace
 		{ "Play mode",			Rgb(0xE8833A),							Rgb(0xE8833A), "While the game is playing: the outline of the Viewport and the darkened menu bar." },
 		{ "Play button",		Rgb(0x3FA35B),							Rgb(0x3FA35B), "Color of the Play button." },
 		{ "Curve",				Rgb(0x5FB3F0),							Rgb(0x5FB3F0), "The curves of the Curve Editor and their previews (Inspector, Content)." },
+		{ "Grid",				ImVec4(1.f, 1.f, 1.f, 0.07f),			ImVec4(1.f, 1.f, 1.f, 0.07f), "Lines of the Viewport grid (every 8th line is drawn twice as strong). Keep it faint: it is drawn over the scene." },
 	} };
 
 	std::array<ImVec4, CUSTOM_COUNT> customColors;

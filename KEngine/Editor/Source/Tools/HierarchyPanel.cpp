@@ -8,14 +8,14 @@
 #include "Components/CameraComponent.h"
 #include "UI/Widgets/Widget.h"
 #include "Shortcuts.h"
+#include "EditorTheme.h"
+#include "Actors/Actor.h"
 #include <imgui.h>
 
 using namespace Krampus;
 
 namespace
 {
-	const std::filesystem::path	CLIPBOARD_PATH	= EDITOR_SAVED_DIRECTORY / "_clipboard.ka7";	// kept between sessions
-	const std::filesystem::path	DUPLICATE_PATH	= EDITOR_SAVED_DIRECTORY / "_duplicate.ka7";	// Duplicate leaves the clipboard alone
 
 	constexpr const char*	DRAG_PAYLOAD	= "KRAMPUS_ACTOR";
 	constexpr const char*	DRAG_WIDGET		= "KRAMPUS_WIDGET";
@@ -52,9 +52,98 @@ namespace
 
 	std::vector<Actor*>	g_lastOrder;	// the list of the frame before: a Shift+click selects what lies between two lines of it
 
+	// What the Hierarchy remembers from one frame to the next.
+	struct HierarchyMemory
+	{
+		Actor*						renaming		= nullptr;	// F2: its line shows a text field
+		char						renameBuffer[128]	= "";
+		bool						renameFocus		= false;	// give the field the keyboard on its first frame
+		Actor*						lastSelected	= nullptr;
+		bool						clickedHere		= false;	// the selection changed by a click in this panel: no need to scroll
+		Actor*						reveal			= nullptr;	// selected elsewhere: open its parents and scroll to it
+		std::unordered_set<Actor*>	revealPath;					// the parents of reveal, opened this frame
+	} memory;
+
+	// A small symbol before the name: what the actor is, from its components. The color comes from its class.
+	void DrawActorIcon(Actor* _actor)
+	{
+		const char* _glyph = "\xE2\x97\x8F";	// a dot
+		for (const auto& _component : _actor->GetComponents())
+		{
+			const std::string _class = _component->ClassName();
+			if (_class.find("Camera") != std::string::npos)			{ _glyph = "\xE2\x97\x8E"; break; }	// a bullseye (the font only has 2190-21FF and 2500-26FF)
+			if (_class.find("Light") != std::string::npos)			{ _glyph = "\xE2\x98\x80"; break; }	// a sun
+			if (_class.find("Sound") != std::string::npos)			{ _glyph = "\xE2\x99\xAA"; break; }	// a note
+			if (_class.find("Particle") != std::string::npos)		{ _glyph = "\xE2\x98\x84"; break; }	// a comet
+			if (_class.find("Sprite") != std::string::npos)			_glyph = "\xE2\x96\xA0";			// a square, unless something above follows
+		}
+		// The same hue for every actor of a class, from its name.
+		const float _hue = static_cast<float>(std::hash<std::string>{}(std::string(_actor->ClassName())) % 360) / 360.f;
+		ImGui::TextColored(ImColor::HSV(_hue, 0.45f, 0.95f, _actor->IsHiddenInEditor() ? 0.4f : 1.f), "%s", EditorTheme::Symbol(_glyph, "-"));
+		EditorUI::Tooltip(("Class " + std::string(_actor->ClassName())).c_str());
+	}
+
+	// The eye and the lock at the right of a line.
+	void DrawActorToggles(EditorContext& _context, Actor* _actor)
+	{
+		const float _size = ImGui::GetTextLineHeight() + 4.f;	// as high as the text: the line keeps its height
+		ImGui::SameLine(ImGui::GetContentRegionMax().x - _size * 2.f - ImGui::GetStyle().ItemSpacing.x);
+		// _on / _off: the undo step and the log ("Hide" / "Show"); the first letter of _on stands for the symbol if the font lacks it.
+		const auto _toggle = [&](const char* _id, const char* _glyph, Bool& _value, const std::string& _on, const std::string& _off, const char* _tip)
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.f, 0.f));
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(_value ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+			const bool _clicked = ImGui::Button((std::string(EditorTheme::Symbol(_glyph, _on.substr(0, 1).c_str())) + _id).c_str(), ImVec2(_size, ImGui::GetTextLineHeight()));
+			ImGui::PopStyleVar();
+			if (_clicked)
+			{
+				const std::string _label = (_value ? _off : _on) + " " + _actor->GetName();
+				_context.history.Record(_context, _label);
+				_value = !_value;
+				LOG(VerbosityType::Log, "Hierarchy: " + _label);
+			}
+			ImGui::PopStyleColor(2);
+			EditorUI::Tooltip(_tip);
+		};
+		_toggle("##hidden", _actor->editorHidden ? "\xE2\x97\x8B" : "\xE2\x97\x89", _actor->editorHidden, "Hide", "Show",
+			"Hidden in the editor: not drawn in the Viewport and not picked there (with its children). The game shows it. Saved in the scene.");
+		ImGui::SameLine();
+		_toggle("##locked", "\xE2\x9A\xBF", _actor->editorLocked, "Lock", "Unlock",
+			"Locked: a click or a rectangle in the Viewport does not select it (nor its children). The Hierarchy still does. Saved in the scene.");
+	}
+
+	void StartRename(Actor* _actor)
+	{
+		memory.renaming = _actor;
+		memory.renameFocus = true;
+		std::snprintf(memory.renameBuffer, sizeof(memory.renameBuffer), "%s", _actor->GetName().c_str());
+	}
+
+	// The text field of the line being renamed: Enter or a click elsewhere keeps the name, Esc cancels.
+	void DrawRenameField(EditorContext& _context, Actor* _actor)
+	{
+		if (memory.renameFocus) { ImGui::SetKeyboardFocusHere(); memory.renameFocus = false; }
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - (ImGui::GetTextLineHeight() + 4.f) * 2.f - ImGui::GetStyle().ItemSpacing.x * 2.f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0.f));	// keeps the line height
+		const bool _enter = ImGui::InputText("##rename", memory.renameBuffer, sizeof(memory.renameBuffer), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+		ImGui::PopStyleVar();
+		if (!_enter && !ImGui::IsItemDeactivated()) return;
+
+		const std::string _name = memory.renameBuffer;
+		if (!ImGui::IsKeyPressed(ImGuiKey_Escape) && !_name.empty() && _name != _actor->GetName())
+		{
+			_context.history.Record(_context, "Rename " + _actor->GetName());
+			LOG(VerbosityType::Log, "Hierarchy: " + _actor->GetName() + " renamed " + _name);
+			_actor->SetName(_name);
+		}
+		memory.renaming = nullptr;
+	}
+
 	// A click on an actor of the list: Ctrl adds or removes it, Shift selects from the one shown in the Inspector to it, else only it.
 	void ClickActor(EditorContext& _context, Actor* _actor)
 	{
+		memory.clickedHere = true;
 		const ImGuiIO& _io = ImGui::GetIO();
 		if (_io.KeyCtrl) { _context.ToggleSelected(_actor); return; }
 		if (_io.KeyShift && _context.selected)
@@ -154,14 +243,24 @@ namespace
 		if (_actor->GetChildren().empty()) _flags |= ImGuiTreeNodeFlags_Leaf;
 		if (_state.context->IsSelected(_actor)) _flags |= ImGuiTreeNodeFlags_Selected;
 		_state.order.push_back(_actor);
+		if (memory.revealPath.contains(_actor)) ImGui::SetNextItemOpen(true);
 
-		const bool _open = ImGui::TreeNodeEx(_actor, _flags, "%s", _actor->GetName().c_str());
+		// The name, the icon and the buttons are drawn over the line after it (the line still takes the clicks and drags).
+		ImGui::SetNextItemAllowOverlap();
+		const bool _open = ImGui::TreeNodeEx(_actor, _flags, "");
+		if (memory.reveal == _actor)
+		{
+			if (!ImGui::IsItemVisible()) ImGui::SetScrollHereY(0.5f);
+			memory.reveal = nullptr;
+		}
 
 		if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
 		{
 			ClickActor(*_state.context, _actor);
 			LOG(VerbosityType::Verbose, "Hierarchy: selected actor " + _actor->GetName() + " (" + std::to_string(_state.context->selection.size()) + " selected)");
 		}
+		if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+			_state.context->focusRequested = true;	// the Viewport frames it
 
 		if (ImGui::BeginDragDropSource())
 		{
@@ -188,6 +287,8 @@ namespace
 
 		if (ImGui::BeginPopupContextItem())
 		{
+			if (ImGui::MenuItem("Rename", Shortcuts::Text("Rename Actor").c_str()))
+				StartRename(_actor);
 			if (ImGui::MenuItem("Delete"))
 				_state.toDelete = _actor;
 			if (_state.parentOf.contains(_actor) && ImGui::MenuItem("Unparent"))
@@ -197,6 +298,19 @@ namespace
 			}
 			ImGui::EndPopup();
 		}
+
+		ImGui::PushID(_actor);
+		ImGui::SameLine();
+		DrawActorIcon(_actor);
+		ImGui::SameLine();
+		if (memory.renaming == _actor)
+			DrawRenameField(*_state.context, _actor);
+		else if (_actor->IsHiddenInEditor())
+			ImGui::TextDisabled("%s", _actor->GetName().c_str());
+		else
+			ImGui::TextUnformatted(_actor->GetName().c_str());
+		DrawActorToggles(*_state.context, _actor);
+		ImGui::PopID();
 
 		if (_open)
 		{
@@ -233,6 +347,24 @@ void Krampus::DrawHierarchyPanel(EditorContext& _context)
 			for (Actor* _actor : _actors)
 				for (Actor* _child : _actor->GetChildren())
 					_state.parentOf[_child] = _actor;
+
+			// Pointers kept from an earlier frame are only used while their actor is still in the level (undo reloads it).
+			const auto _alive = [&](Actor* _actor) { return std::find(_actors.begin(), _actors.end(), _actor) != _actors.end(); };
+			if (memory.renaming && !_alive(memory.renaming)) memory.renaming = nullptr;
+			if (_context.selected != memory.lastSelected)
+			{
+				if (!memory.clickedHere && _context.selected) memory.reveal = _context.selected;	// picked in the Viewport
+				memory.lastSelected = _context.selected;
+			}
+			memory.clickedHere = false;
+			memory.revealPath.clear();
+			if (memory.reveal && !_alive(memory.reveal)) memory.reveal = nullptr;
+			if (memory.reveal)
+				for (auto _parent = _state.parentOf.find(memory.reveal); _parent != _state.parentOf.end(); _parent = _state.parentOf.find(_parent->second))
+					memory.revealPath.insert(_parent->second);
+
+			if (_context.selected && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && Shortcuts::Pressed("Rename Actor"))
+				StartRename(_context.selected);
 
 			if (ImGui::Button("+ Add Actor"))
 				ImGui::OpenPopup("AddActor");
@@ -284,6 +416,7 @@ void Krampus::DrawHierarchyPanel(EditorContext& _context)
 					ImGui::TextDisabled("The scene is empty: + Add Actor");
 			}
 			g_lastOrder = _state.order;
+			memory.reveal = nullptr;	// not drawn (a search is on): forgotten
 
 			// HUD: the screen widgets of the level (drawn in the HUD view, not in the world).
 			ImGui::Separator();
@@ -398,78 +531,4 @@ void Krampus::DrawHierarchyPanel(EditorContext& _context)
 		}
 	}
 	ImGui::End();
-}
-
-void Krampus::DeleteSelection(EditorContext& _context)
-{
-	Level* _level = _context.GetLevel();
-	if (!_level || _context.playing) return;
-
-	if (_context.selected)
-	{
-		const std::vector<Actor*> _doomed = _context.selection.empty() ? std::vector<Actor*>{ _context.selected } : _context.selection;
-		_context.history.Record(_context, _doomed.size() == 1 ? "Delete " + _context.selected->GetName() : "Delete " + std::to_string(_doomed.size()) + " actors");
-		for (Actor* _doomedActor : _doomed)
-		{
-			LOG(VerbosityType::Log, "Editor: deleting actor " + _doomedActor->GetName());
-			_doomedActor->Destroy();	// leaves its parent by itself
-		}
-		_context.Select(nullptr);
-	}
-	else if (_context.selectedWidget)
-	{
-		_context.history.Record(_context, "Delete " + _context.selectedWidget->GetName());
-		LOG(VerbosityType::Log, "Editor: deleting widget " + _context.selectedWidget->GetName());
-		for (const std::unique_ptr<Widget>& _widget : _level->GetHUD().GetWidgets())
-			_widget->RemoveChild(_context.selectedWidget);
-		_context.selectedWidget->Destroy();
-		_context.selectedWidget = nullptr;
-	}
-}
-
-namespace
-{
-	// Pastes a CopyActors file: the new actors a bit to the side of the copied ones (so they are seen), and selected.
-	void PasteFrom(EditorContext& _context, const std::filesystem::path& _path, const std::string& _what)
-	{
-		Level* _level = _context.GetLevel();
-		if (!_level || _context.playing || !std::filesystem::exists(_path)) return;
-
-		_context.history.Record(_context, _what);
-		const std::vector<Actor*> _pasted = Scene::PasteActors(*_level, _path);
-		if (_pasted.empty()) return;
-
-		_context.Select(nullptr);
-		for (Actor* _actor : _pasted)
-		{
-			_actor->Move(FVector2(20.f, 20.f));		// the children follow
-			_context.AddToSelection(_actor);
-		}
-		LOG(VerbosityType::Log, "Editor: " + _what + " (" + std::to_string(_pasted.size()) + " actor(s))");
-	}
-}
-
-void Krampus::CopySelection(EditorContext& _context)
-{
-	if (!_context.selected || _context.playing) return;
-	const std::vector<Actor*> _roots = _context.SelectedRoots();
-	if (Scene::CopyActors(_roots, CLIPBOARD_PATH))
-		LOG(VerbosityType::Log, "Editor: copied " + std::to_string(_roots.size()) + " actor(s)");
-}
-
-void Krampus::PasteActors(EditorContext& _context)
-{
-	PasteFrom(_context, CLIPBOARD_PATH, "Paste");
-}
-
-void Krampus::DuplicateSelection(EditorContext& _context)
-{
-	if (!_context.selected || _context.playing) return;
-	if (Scene::CopyActors(_context.SelectedRoots(), DUPLICATE_PATH))
-		PasteFrom(_context, DUPLICATE_PATH, "Duplicate");
-}
-
-bool Krampus::CanPaste()
-{
-	return std::filesystem::exists(CLIPBOARD_PATH);
 }

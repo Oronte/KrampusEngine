@@ -55,13 +55,17 @@ namespace Krampus
 		/// </summary>
 		void Record(EditorContext& _context, const std::string& _label, const std::string& _key = "");
 
-		bool Undo(EditorContext& _context);
-		bool Redo(EditorContext& _context);
+		/// <summary>Goes back _steps changes at once (the History window), or forward for Redo.</summary>
+		bool Undo(EditorContext& _context, const int& _steps = 1);
+		bool Redo(EditorContext& _context, const int& _steps = 1);
 
 		bool CanUndo() const { return !undoStack.empty() && !pending; }
 		bool CanRedo() const { return !redoStack.empty() && !pending; }
 		std::string UndoLabel() const { return undoStack.empty() ? "" : undoStack.back().label; }
 		std::string RedoLabel() const { return redoStack.empty() ? "" : redoStack.back().label; }
+		/// <summary>The changes that can be undone, oldest first, and those that can be redone, next first.</summary>
+		std::vector<std::string> UndoLabels() const;
+		std::vector<std::string> RedoLabels() const;
 
 		/// <summary>Every frame: finishes a swap once the new level is there.</summary>
 		void Update(EditorContext& _context);
@@ -71,5 +75,6 @@ namespace Krampus
 		Selection SelectionOf(EditorContext& _context);
 		void Restore(EditorContext& _context, const Entry& _entry);
 		void Forget(std::vector<Entry>& _stack);
+		bool Move(EditorContext& _context, std::vector<Entry>& _from, std::vector<Entry>& _to, int _steps, const char* _verb);
 	};
 }

@@ -93,7 +93,10 @@ void Shortcuts::Initialize()
 	_add("Undo",				"Global",	{ ImGuiKey_Z, true, false, false });
 	_add("Redo",				"Global",	{ ImGuiKey_Y, true, false, false });
 	_add("Redo (second key)",	"Global",	{ ImGuiKey_Z, true, true, false });
+	_add("History",				"Global",	{ ImGuiKey_H, true, false, false });
 	_add("Play / Stop",			"Global",	{ ImGuiKey_P, true, false, false });
+	_add("Pause / Resume",		"Global",	{ ImGuiKey_P, true, true, false });
+	_add("Next Frame",			"Global",	{ ImGuiKey_F10, false, false, false });
 	_add("Compile",				"Global",	{ ImGuiKey_F7, false, false, false }, true);
 	_add("Command Palette",	"Global",	{ ImGuiKey_K, true, false, false });
 	_add("Open Solution",		"Global",	{ });
@@ -104,10 +107,26 @@ void Shortcuts::Initialize()
 	_add("Gizmo: Scale",		"Viewport",	{ ImGuiKey_R, false, false, false });
 	_add("Focus Selection",		"Viewport",	{ ImGuiKey_F, false, false, false });
 	_add("Show Navigation",		"Viewport",	{ ImGuiKey_P, false, false, false });
+	_add("Toggle Grid Snap",	"Viewport",	{ ImGuiKey_G, false, false, false });
+	_add("Nudge Left",			"Viewport",	{ ImGuiKey_LeftArrow, false, false, false });
+	_add("Nudge Right",			"Viewport",	{ ImGuiKey_RightArrow, false, false, false });
+	_add("Nudge Up",			"Viewport",	{ ImGuiKey_UpArrow, false, false, false });
+	_add("Nudge Down",			"Viewport",	{ ImGuiKey_DownArrow, false, false, false });
+	_add("Nudge Left x10",		"Viewport",	{ ImGuiKey_LeftArrow, false, true, false });
+	_add("Nudge Right x10",		"Viewport",	{ ImGuiKey_RightArrow, false, true, false });
+	_add("Nudge Up x10",		"Viewport",	{ ImGuiKey_UpArrow, false, true, false });
+	_add("Nudge Down x10",		"Viewport",	{ ImGuiKey_DownArrow, false, true, false });
+	for (int _i = 1; _i <= 9; ++_i)
+	{
+		const ImGuiKey _digit = static_cast<ImGuiKey>(ImGuiKey_1 + _i - 1);
+		_add(("Camera Bookmark " + std::to_string(_i)).c_str(), "Viewport", { _digit, false, false, false });
+		_add(("Set Camera Bookmark " + std::to_string(_i)).c_str(), "Viewport", { _digit, true, false, false });
+	}
 	_add("Delete Selection",	"Scene",	{ ImGuiKey_Delete, false, false, false });
 	_add("Copy",				"Scene",	{ ImGuiKey_C, true, false, false });
 	_add("Paste",				"Scene",	{ ImGuiKey_V, true, false, false });
 	_add("Duplicate",			"Scene",	{ ImGuiKey_D, true, false, false });
+	_add("Rename Actor",		"Scene",	{ ImGuiKey_F2, false, false, false });
 	_add("Rename File",			"Content",	{ ImGuiKey_F2, false, false, false });
 	_add("Delete File",			"Content",	{ ImGuiKey_Delete, false, false, false });
 	// The Curve Editor also answers Save Scene, Undo, Redo, Copy, Paste, Delete Selection and Focus Selection while it has the focus.
@@ -136,7 +155,7 @@ void Shortcuts::Initialize()
 	}
 }
 
-bool Shortcuts::Pressed(const std::string& _id)
+bool Shortcuts::Pressed(const std::string& _id, const bool& _repeat)
 {
 	for (const Action& _action : Actions())
 	{
@@ -146,7 +165,7 @@ bool Shortcuts::Pressed(const std::string& _id)
 		const ImGuiIO& _io = ImGui::GetIO();
 		if (_io.WantTextInput && !_action.allowInText) return false;
 		if (_io.KeyCtrl != _action.chord.ctrl || _io.KeyShift != _action.chord.shift || _io.KeyAlt != _action.chord.alt) return false;
-		return ImGui::IsKeyPressed(static_cast<ImGuiKey>(_action.chord.key), false);
+		return ImGui::IsKeyPressed(static_cast<ImGuiKey>(_action.chord.key), _repeat);
 	}
 	return false;
 }

@@ -129,6 +129,7 @@ void Krampus::Animation::Update()
 
     UpdateTimer(*_spriteData);
     M_TEXTURE.SetTextureRect(shape->GetShape(), _spriteData->GetPosition(), _spriteData->GetSize());
+    if (data.pivot.x >= 0.0f && data.pivot != shape->GetPivot()) shape->SetPivot(data.pivot);
 }
 
 void Krampus::Animation::UpdateTimer(const IRect& _spriteData)

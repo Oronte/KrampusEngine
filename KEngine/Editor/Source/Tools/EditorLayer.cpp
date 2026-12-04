@@ -10,6 +10,7 @@
 #include "FileDrop.h"
 #include "GameplayTagWidgets.h"
 #include "EditorPlugin.h"
+#include "SpriteTools.h"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui-SFML.h>
@@ -80,7 +81,9 @@ void EditorLayer::OnDetach()
 	if (IsHotReloading()) SaveCurveEditorChanges();
 	if (IsHotReloading()) SaveShaderEditorChanges();
 	if (IsHotReloading()) SaveSession(context);
+	else DeleteAutoSave();	// a normal exit: nothing to recover next time
 	ClearThumbnails();
+	SpriteTools::Clear();	// its masks are GPU textures: freed before the module goes
 	if (Level* _level = context.GetLevel()) _level->GetCameraManager().ClearViewOverride();
 	Logger::collectEntries = false;
 	context.engine->SetLevelPaused(false);
@@ -94,6 +97,13 @@ void EditorLayer::OnDetach()
 // Set every frame because each level (new scene, Undo, Stop) has its own camera manager.
 void EditorLayer::OnUpdate(const Float& _deltaTime)
 {
+	// Next Frame: the level has run its one frame (LevelLayer is under this layer), pause again before anything else.
+	if (context.stepFrame)
+	{
+		context.stepFrame = false;
+		context.engine->SetGamePaused(true);
+	}
+
 	Level* _level = context.GetLevel();
 	if (!_level) return;
 
@@ -179,6 +189,7 @@ void EditorLayer::OnRender(Window& _window)
 	HandleShortcuts();
 
 	DrawMainMenuBar(context);
+	UpdateSceneSafety(context, reinterpret_cast<void*>(_renderWindow.getNativeHandle()), editorSettings.autoSaveMinutes, editorSettings.reopenLastScene);	// after the menu: it may open a scene
 	DrawStatusBar(context);	// before the dock space: it takes the bottom of the window
 	DrawSettingsWindow();
 	const ImGuiID _dockspace = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
@@ -196,10 +207,13 @@ void EditorLayer::OnRender(Window& _window)
 	DrawGameplayTagsWindow(context);
 	DrawCommandPalette(context);
 	DrawProfiler(context);
+	DrawHistoryWindow(context);
+	DrawSpriteEditor(context);
 	DrawShapeEditor(context);
 	DrawCurveEditor(context);
 	DrawPluginsWindow(context);
 	DrawEditorPluginWindows(context);	// the windows of the plugins (Plugins/<Name>/Source/Editor)
+	DrawNotifications();	// last: over every window
 
 	ImGui::SFML::Render(_renderWindow);
 
@@ -250,6 +264,12 @@ void EditorLayer::HandleShortcuts()
 		if (context.playing) Stop(context);
 		else Play(context);
 	}
+	if (Shortcuts::Pressed("Pause / Resume"))
+		TogglePause(context);
+	if (Shortcuts::Pressed("Next Frame"))
+		StepFrame(context);
+	if (Shortcuts::Pressed("History"))
+		OpenHistoryWindow();
 	if (Shortcuts::Pressed("Compile") && !IsCompiling())
 		StartCompile();
 	if (Shortcuts::Pressed("Open Solution"))

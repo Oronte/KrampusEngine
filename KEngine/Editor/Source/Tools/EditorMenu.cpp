@@ -156,10 +156,15 @@ bool Krampus::SaveScene(EditorContext& _context, const std::filesystem::path& _p
 
 	Level* _level = _context.GetLevel();
 	LOG(VerbosityType::Log, "Editor: saving scene to " + _path.generic_string());
-	if (!_level || !Scene::Save(*_level, _path)) return false;
+	if (!_level || !Scene::Save(*_level, _path))
+	{
+		Notify("Could not save " + _path.filename().string(), true);
+		return false;
+	}
 
 	_context.scenePath = _path;
 	_context.savedChanges = _context.sceneChanges;
+	Notify("Scene saved: " + _path.stem().string());
 	return true;
 }
 
@@ -168,7 +173,7 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 	// The scene being edited is the one the level was made from (the game opens its first scene by itself).
 	if (!_context.playing)
 		if (const SceneLevel* _sceneLevel = Cast<SceneLevel>(_context.GetLevel()))
-			if (_sceneLevel->GetScenePath() != _context.scenePath && _sceneLevel->GetScenePath() != PLAY_SNAPSHOT_PATH && _sceneLevel->GetScenePath() != RELOAD_BACKUP_PATH && _sceneLevel->GetScenePath().parent_path() != EditHistory::Directory() && !_sceneLevel->GetScenePath().empty())
+			if (_sceneLevel->GetScenePath() != _context.scenePath && _sceneLevel->GetScenePath() != PLAY_SNAPSHOT_PATH && _sceneLevel->GetScenePath() != RELOAD_BACKUP_PATH && _sceneLevel->GetScenePath() != AUTOSAVE_PATH && _sceneLevel->GetScenePath().parent_path() != EditHistory::Directory() && !_sceneLevel->GetScenePath().empty())
 				_context.scenePath = _sceneLevel->GetScenePath();
 
 	static char _saveAsName[128] = "";
@@ -200,6 +205,21 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 				if (!_any) ImGui::TextDisabled("No scene in Content/Scenes");
 				ImGui::EndMenu();
 			}
+			const std::vector<std::filesystem::path> _recent = RecentScenes();
+			if (ImGui::BeginMenu("Recent Scenes", !_recent.empty()))
+			{
+				for (const std::filesystem::path& _scene : _recent)
+				{
+					if (ImGui::MenuItem(_scene.stem().string().c_str(), nullptr, _scene == _context.scenePath))
+						RequestOpenScene(_context, _scene);
+					EditorUI::Tooltip(_scene.generic_string().c_str());
+				}
+				ImGui::Separator();
+				if (ImGui::MenuItem("Clear Recent Scenes")) ClearRecentScenes();
+				EditorUI::Tooltip("Empties this list (the scenes are not touched).");
+				ImGui::EndMenu();
+			}
+			EditorUI::Tooltip("The last scenes you worked on, newest first.");
 
 			ImGui::Separator();
 			if (ImGui::MenuItem(_context.SceneDirty() ? "Save Scene *" : "Save Scene", Shortcuts::Text("Save Scene").c_str(), false, !_context.playing))
@@ -232,6 +252,9 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 				_context.history.Undo(_context);
 			if (ImGui::MenuItem(_redoText.c_str(), Shortcuts::Text("Redo").c_str(), false, _history.CanRedo() && !_context.playing))
 				_context.history.Redo(_context);
+			if (ImGui::MenuItem("History...", Shortcuts::Text("History").c_str()))
+				OpenHistoryWindow();
+			EditorUI::Tooltip("Every change of the scene, oldest first: a click goes back (or forward) to just after one.");
 			ImGui::Separator();
 			const bool _actors = _context.selected && !_context.playing;
 			if (ImGui::MenuItem("Copy", Shortcuts::Text("Copy").c_str(), false, _actors))
@@ -259,6 +282,9 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 				OpenAnimationEditor();
 			if (ImGui::MenuItem("Animation Graph"))
 				OpenAnimationGraph();
+			if (ImGui::MenuItem("Sprite Editor"))
+				OpenSpriteEditor();
+			EditorUI::Tooltip("Transparent pixels, trim, pivot and collider of the selected actor's sprite.");
 			if (ImGui::MenuItem("Shape Editor"))
 				OpenShapeEditor();
 			if (ImGui::MenuItem("Curve Editor"))
@@ -328,6 +354,24 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 			ImGui::PopStyleColor(4);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip(_context.playing ? "Stop the game and go back to the scene as it was before Play (%s)" : "Run the scene (%s). Stop brings it back as it was.", Shortcuts::Text("Play / Stop").c_str());
+
+			// Pause and Next Frame, only in Play (after Play: the centered button does not move).
+			if (_context.playing)
+			{
+				const bool _paused = _context.engine->IsGamePaused();
+				ImGui::SameLine();
+				if (_paused) ImGui::PushStyleColor(ImGuiCol_Button, _playColor);
+				if (ImGui::Button(_paused ? "Resume" : "Pause"))
+					TogglePause(_context);
+				if (_paused) ImGui::PopStyleColor();
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip(_paused ? "Run the game again (%s)" : "Freeze the game where it is: nothing moves, no timers, the scene can be looked at (%s)", Shortcuts::Text("Pause / Resume").c_str());
+				ImGui::SameLine();
+				if (ImGui::Button("Next Frame"))
+					StepFrame(_context);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Pause the game and run exactly one frame of it (%s)", Shortcuts::Text("Next Frame").c_str());
+			}
 		}
 
 		const std::string _title = _context.scenePath.empty() ? "Untitled scene" : _context.scenePath.stem().string();

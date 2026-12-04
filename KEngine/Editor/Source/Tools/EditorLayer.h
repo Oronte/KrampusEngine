@@ -40,6 +40,17 @@ namespace Krampus
 		FVector2					gizmoStartPosition;
 		std::vector<std::pair<class Actor*, Transform>>	gizmoGroup;	// the other selected actors and where they were when the drag started
 
+		// The editor camera gliding to a goal (smoothCamera). Anchored: a zoom around the mouse, the anchor stays under it.
+		bool						cameraGliding		= false;
+		bool						cameraThrown		= false;	// let go while moving: slides on and slows down
+		FVector2					cameraVelocity;				// world units per second of the drag, kept when it is let go
+		bool						glideAnchored		= false;
+		FVector2					glideCenter;
+		float						glideZoom			= 1.f;
+		FVector2					glideAnchorWorld;
+		FVector2					glideAnchorOffset;			// window pixels from the middle of the picture
+		std::optional<std::pair<FVector2, float>>	cameraBookmarks[9];	// Ctrl+1..9 / 1..9: center and zoom, for this session
+
 		bool						boxSelecting		= false;	// a drag on nothing in the Viewport: a rectangle selects what is inside
 		ImVec2						boxStart;
 
@@ -74,10 +85,17 @@ namespace Krampus
 		void DrawGizmo(const ImVec2& _min, const ImVec2& _max);
 		void DrawViewportOverlay(const ImVec2& _min, const ImVec2& _max);
 		void PickInViewport(const ImVec2& _min, const ImVec2& _max);
+		/// <summary>A file dragged from the Content panel onto the Viewport: a texture makes a sprite actor there, a scene opens.</summary>
+		void DropContentOnViewport(const ImVec2& _min, const ImVec2& _max);
 		void BoxSelectInViewport(const ImVec2& _min, const ImVec2& _max);
 		void DrawSelectionOutlines(const ImVec2& _min, const ImVec2& _max);
 		void DrawBillboards(const ImVec2& _min, const ImVec2& _max);
 		void MoveCamera(const ImVec2& _min, const ImVec2& _max);
+		void GlideCamera(const FVector2& _center, const float& _zoom);
+		void FocusSelection();
+		void DrawGrid(const ImVec2& _min, const ImVec2& _max);
+		void DrawViewportToolbar(const ImVec2& _min, const ImVec2& _max);
+		void NudgeSelection();
 		void DrawSettingsWindow();
 		void HandleShortcuts();
 		void SaveSettings();

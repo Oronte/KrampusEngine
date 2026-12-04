@@ -13,7 +13,7 @@ Krampus::ShapeObject::ShapeObject(const CircleShapeData& _data)
 	const float& _radius = _data.radius;
 	sizeData.radius = _radius;
 	shape = std::make_unique<CircleShape>(_radius, _data.pointCount);
-	shape->SetOriginAtMiddle();
+	ApplyPivot();
 	SetTexture(_data.texturePath, _data.textureType, _data.textureRect);
 	ListenToShapeSaves();
 }
@@ -24,7 +24,7 @@ Krampus::ShapeObject::ShapeObject(const RectangleShapeData& _data)
 	const FVector2& _size = _data.size;
 	sizeData.size = _size;
 	shape = std::make_unique<RectangleShape>(_size);
-	shape->SetOriginAtMiddle();
+	ApplyPivot();
 	SetTexture(_data.texturePath, _data.textureType, _data.textureRect, _data.isRepeated);
 	ListenToShapeSaves();
 }
@@ -70,8 +70,26 @@ void Krampus::ShapeObject::SetPolygon(const std::string& _shapeName)
 Polygon2D Krampus::ShapeObject::GetOutline() const
 {
 	if (shapeType == ShapeType::Polygon) return Cast<PolygonShape>(shape.get())->GetPolygon();
-	if (shapeType == ShapeType::Rectangle) return Polygon2D::Box(sizeData.size);
-	return Polygon2D::Regular(std::max(8, static_cast<int>(GetPointCount())), sizeData.radius, 0.f);
+	Polygon2D _outline = shapeType == ShapeType::Rectangle ? Polygon2D::Box(sizeData.size)
+		: Polygon2D::Regular(std::max(8, static_cast<int>(GetPointCount())), sizeData.radius, 0.f);
+	// Centered on the position; a pivot away from the middle moves the drawing the other way.
+	const FVector2 _full = shapeType == ShapeType::Rectangle ? sizeData.size : FVector2(sizeData.radius * 2.f, sizeData.radius * 2.f);
+	const FVector2 _shift((0.5f - pivot.x) * _full.x, (0.5f - pivot.y) * _full.y);
+	for (FVector2& _point : _outline.points) _point = FVector2(_point.x + _shift.x, _point.y + _shift.y);
+	return _outline;
+}
+
+void Krampus::ShapeObject::SetPivot(const FVector2& _pivot)
+{
+	pivot = _pivot;
+	ApplyPivot();
+}
+
+void Krampus::ShapeObject::ApplyPivot()
+{
+	if (shapeType == ShapeType::Polygon) return;	// the (0, 0) of its points is its pivot
+	const FVector2 _full = shapeType == ShapeType::Rectangle ? sizeData.size : FVector2(sizeData.radius * 2.f, sizeData.radius * 2.f);
+	shape->SetOrigin(FVector2(_full.x * pivot.x, _full.y * pivot.y));
 }
 
 void Krampus::ShapeObject::SetSize(const FVector2& _size)
@@ -79,7 +97,7 @@ void Krampus::ShapeObject::SetSize(const FVector2& _size)
 	if (shapeType != ShapeType::Rectangle) SetShapeType(ShapeType::Rectangle);
 	Cast<RectangleShape>(shape.get())->SetSize(_size);
 	sizeData.size = _size;
-	shape->SetOriginAtMiddle();
+	ApplyPivot();
 }
 
 FVector2 Krampus::ShapeObject::GetSize() const
@@ -98,7 +116,7 @@ void Krampus::ShapeObject::SetRadius(const float& _radius)
 	if (shapeType != ShapeType::Circle) SetShapeType(ShapeType::Circle);
 	Cast<CircleShape>(shape.get())->SetRadius(_radius);
 	sizeData.radius = _radius;
-	shape->SetOriginAtMiddle();
+	ApplyPivot();
 }
 
 Float Krampus::ShapeObject::GetRadius() const
@@ -170,7 +188,7 @@ void Krampus::ShapeObject::SetShapeType(const ShapeType& _type)
 	}
 	shapeType = _type;
 
-	if (_type != ShapeType::Polygon) shape->SetOriginAtMiddle();
+	ApplyPivot();
 	shape->SetPosition(_position);
 	shape->SetRotation(_rotation);
 	shape->SetScale(_scale);
