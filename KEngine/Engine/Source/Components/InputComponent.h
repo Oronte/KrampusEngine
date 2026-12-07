@@ -1,6 +1,7 @@
 #pragma once
 #include "Component.h"
 #include "Reflection/EventList.h"
+#include "Input/InputPlayer.h"
 
 namespace Krampus
 {
@@ -15,6 +16,17 @@ namespace Krampus
 		std::vector<Event<FVector2>::ListenerHandle>	handlesFVector2;
 		std::vector<Event<IVector2>::ListenerHandle>	handlesIVector2;
 		std::vector<Event<>::ListenerHandle>			bindingHandles;	// the events of bindings
+		std::vector<Event<const InputActionEventData&>::ListenerHandle>	actionHandles;	// BindAction
+		std::vector<Event<const InputActionEventData&>::ListenerHandle>	actionBindingHandles;	// the action bindings
+		InputPlayer*									contextPlayer	= nullptr;	// the player that got the contexts (outlives the level)
+		std::vector<std::string>						acquiredContexts;
+
+		template<typename> struct CallbackArg;
+		template<typename R> struct CallbackArg<std::function<R()>> { using Type = void; };
+		template<typename R, typename A> struct CallbackArg<std::function<R(A)>> { using Type = std::decay_t<A>; };
+
+		void BindActionData(const std::string& _action, InputTriggerEvent _event, std::function<void(const InputActionEventData&)> _callback);
+		void ReleaseContexts();
 
 	public:
 
@@ -23,8 +35,60 @@ namespace Krampus
 		/// </summary>
 		/// <param name="_owner">Pointer to owning Actor.</param>
 		InputComponent(Actor* _owner);
+		~InputComponent() override;
+
+		/// <summary>Input contexts (Content/Input, comma separated) the player gets while this component plays: added at
+		/// BeginPlay, removed when it is destroyed (another component that holds the same context keeps it).</summary>
+		std::string		contexts;
+		/// <summary>The local player whose actions this component listens to (0 in a solo game).</summary>
+		int				playerIndex	= 0;
+
+		void BeginPlay() override;
+		void BeginDestroy() override;
+
+		/// <returns>The local player of playerIndex.</returns>
+		[[nodiscard]] InputPlayer& GetPlayer() const;
+
 		/// <summary>
-		/// One input event ("A.Press", "MouseWheelScroll"...) and the functions to call when it happens (chosen in the Inspector).
+		/// Calls _callback when the action (Content/Input/Name.kinputaction) has the event, while this component is active.
+		/// The callback takes nothing, a Bool, a Float, an FVector2 (the action's value) or const InputActionEventData&.
+		/// Unbound when the component is destroyed. BindAction("Jump", InputTriggerEvent::Started, [this]() { Jump(); });
+		/// </summary>
+		template<typename F>
+		void BindAction(const std::string& _action, const InputTriggerEvent _event, F _callback)
+		{
+			using A = typename CallbackArg<decltype(std::function{ _callback })>::Type;
+			static_assert(std::is_void_v<A> || std::is_same_v<A, InputActionEventData> || std::is_same_v<A, Bool>
+				|| std::is_same_v<A, Float> || std::is_same_v<A, FVector2>, "BindAction: the callback takes nothing, Bool, Float, FVector2 or const InputActionEventData&");
+			BindActionData(_action, _event, [_callback](const InputActionEventData& _data) mutable
+				{
+					if constexpr (std::is_void_v<A>) _callback();
+					else if constexpr (std::is_same_v<A, InputActionEventData>) _callback(_data);
+					else _callback(_data.value.Get<A>());
+				});
+		}
+
+		/// <summary>BindAction with a member function: BindAction("Move", InputTriggerEvent::Triggered, this, &Player::Move).</summary>
+		template<typename T, typename R, typename... A>
+		void BindAction(const std::string& _action, const InputTriggerEvent _event, T* _instance, R(T::*_function)(A...))
+		{
+			BindAction(_action, _event, std::function<R(A...)>([_instance, _function](A... _args) { return (_instance->*_function)(_args...); }));
+		}
+		template<typename T, typename R, typename... A>
+		void BindAction(const std::string& _action, const InputTriggerEvent _event, const T* _instance, R(T::*_function)(A...) const)
+		{
+			BindAction(_action, _event, std::function<R(A...)>([_instance, _function](A... _args) { return (_instance->*_function)(_args...); }));
+		}
+
+		/// <summary>Removes every BindAction of this component (not the bindings of the Inspector).</summary>
+		void UnbindActions() { actionHandles.clear(); }
+
+		/// <summary>The source of a binding on an action ("Action:Jump:Started") and back. False: not an action source.</summary>
+		static std::string ActionSource(const std::string& _action, InputTriggerEvent _event);
+		static bool ParseActionSource(const std::string& _source, std::string& _action, InputTriggerEvent& _event);
+		/// <summary>
+		/// One input event ("A.Press", "MouseWheelScroll"...) or action event ("Action:Jump:Started") and the functions to call when
+		/// it happens (chosen in the Inspector). For an action, calls with useEventValue get the action's value.
 		/// </summary>
 		struct Binding
 		{

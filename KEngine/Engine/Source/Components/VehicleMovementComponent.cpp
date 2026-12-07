@@ -205,43 +205,32 @@ FVector2 VehicleMovementComponent::GetForwardVector() const
 // ---- Input
 void VehicleMovementComponent::ReadDefaultInput()
 {
-	Engine* _world = GetWorld();
-	const bool _focus = _world->GetWindowRef().HasFocus();	// the keyboard of the whole computer is polled
-	InputManager& _in = *_world->GetInputManager();
-	const auto _held = [_focus](const InputManager::Input& _input) { return _focus && _input.IsPressed(); };
-
-	const bool _side = IsSideView();
-	float _throttle = (_held(_in.ArrowUp) || _held(_in.Z) || _held(_in.W) || (_side && (_held(_in.ArrowRight) || _held(_in.D)))) ? 1.f : 0.f;
-	float _brake = (_held(_in.ArrowDown) || _held(_in.S) || (_side && (_held(_in.ArrowLeft) || _held(_in.Q) || _held(_in.A)))) ? 1.f : 0.f;
-	float _steer = 0.f;
-	if (!_side)
+	if (!defaultInput.player)
 	{
-		if (_held(_in.ArrowLeft) || _held(_in.Q) || _held(_in.A)) _steer -= 1.f;
-		if (_held(_in.ArrowRight) || _held(_in.D)) _steer += 1.f;
+		InputPlayer& _player = GetWorld()->GetInputManager()->GetPlayer(0);
+		defaultInput.Acquire(_player, "_internal/VehicleDefault");
+		const char* _names[] = { "_internal/VehicleThrottle", "_internal/VehicleBrake", "_internal/VehicleSteer", "_internal/VehicleHandbrake",
+			"_internal/VehicleShiftUp", "_internal/VehicleShiftDown" };
+		for (size_t _i = 0; _i < std::size(_names); ++_i) defaultActions[_i] = _player.FindAction(_names[_i]);
 	}
-	bool _handbrake = _held(_in.Space);
 
-	// The first gamepad: triggers on the Z axis (SFML / XInput: RT negative, LT positive), left stick, A = handbrake.
-	if (_focus && sf::Joystick::isConnected(0))
+	// The InputManager already ignores the keys while the window has no focus or the editor uses them.
+	float _throttle = defaultActions[0]->GetValue<Float>();
+	float _brake = defaultActions[1]->GetValue<Float>();
+	float _steer = defaultActions[2]->GetValue<Float>();
+	if (IsSideView())	// left / right drive forward / backward
 	{
-		const float _triggers = sf::Joystick::getAxisPosition(0, sf::Joystick::Axis::Z) / 100.f;
-		if (_triggers < -0.1f) _throttle = std::max(_throttle, -_triggers);
-		if (_triggers > 0.1f) _brake = std::max(_brake, _triggers);
-		const float _stick = sf::Joystick::getAxisPosition(0, sf::Joystick::Axis::X) / 100.f;
-		if (std::abs(_stick) > 0.2f)
-		{
-			if (_side) { if (_stick > 0.f) _throttle = std::max(_throttle, _stick); else _brake = std::max(_brake, -_stick); }
-			else _steer = std::clamp(_steer + _stick, -1.f, 1.f);
-		}
-		_handbrake = _handbrake || sf::Joystick::isButtonPressed(0, 0);
+		_throttle = std::max(_throttle, _steer);
+		_brake = std::max(_brake, -_steer);
+		_steer = 0.f;
 	}
 	SetThrottleInput(_throttle);
 	SetBrakeInput(_brake);
 	SetSteeringInput(_steer);
-	SetHandbrakeInput(_handbrake);
+	SetHandbrakeInput(defaultActions[3]->IsTriggered());
 
-	// Manual gearbox: Left Shift up, Left Ctrl down (edges).
-	const bool _up = _held(_in.LShift), _down = _held(_in.LControl);
+	// Manual gearbox: edges.
+	const bool _up = defaultActions[4]->IsTriggered(), _down = defaultActions[5]->IsTriggered();
 	if (!automaticTransmission)
 	{
 		if (_up && !defaultShiftUp) ShiftUp();
@@ -381,6 +370,7 @@ void VehicleMovementComponent::Tick(const Float& _deltaTime)
 		return;
 	}
 	if (useDefaultInput) ReadDefaultInput();
+	else defaultInput.Release();
 	UpdateInput(_deltaTime);
 	FireEvents();
 	if (driveAnimation) FeedAnimation();

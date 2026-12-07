@@ -55,6 +55,7 @@ namespace
 		case PropertyType::Curve:
 		case PropertyType::CurveVector:
 		case PropertyType::CurveColor:
+		case PropertyType::InputContexts:
 		case PropertyType::Sound:
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:

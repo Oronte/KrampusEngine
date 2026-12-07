@@ -133,6 +133,24 @@ namespace Krampus
 	};
 
 	/// <summary>
+	/// Input: the contexts (Content/Input/*.kinputcontext) the game always has.
+	/// </summary>
+	class InputSettings : public SettingsSection
+	{
+	public:
+		std::string	defaultContexts;	// comma separated names, added to player 0 at start ("Gameplay, Global")
+		int			localPlayers		= 1;		// players on this machine (1 to 4): with more than 1, player i gets gamepad i
+		bool		useXInput			= true;		// Xbox pads through XInput (separate triggers, vibration)
+		bool		vibration			= true;
+		float		vibrationStrength	= 1.f;		// 0 to 1, times what the game asks
+
+		const char* Title() const override { return "Input"; }
+		const char* Description() const override { return "Input actions, local players and gamepads: the mapping contexts player 0 always has (Content/Input), vibration."; }
+		void Apply() override;
+		void ResetToDefaults() override;
+	};
+
+	/// <summary>
 	/// Network: the defaults of Host() and Join(), the ones the "Host" and "Join" functions of event lists use.
 	/// </summary>
 	class NetworkSettings : public SettingsSection
@@ -190,6 +208,7 @@ namespace Krampus
 		TimeSettings		time;
 		WindowSettings		window;
 		AudioSettings		audio;
+		InputSettings		input;
 		NetworkSettings		network;
 		ShipSettings		ship;
 

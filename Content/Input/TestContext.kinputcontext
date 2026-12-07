@@ -1,0 +1,7 @@
+# KrampusEngine input context
+version = 1
+priority = 0
+exclusive = false
+requireRelease = true
+description = test description
+binding =  | Scan.W

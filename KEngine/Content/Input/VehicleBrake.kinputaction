@@ -1,0 +1,6 @@
+version = 1
+type = Axis1D
+aggregation = MaxMagnitude
+consume = false
+category = Vehicle
+description = Brake and reverse, 0 to 1 (VehicleMovementComponent default input).

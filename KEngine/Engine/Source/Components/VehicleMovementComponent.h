@@ -1,6 +1,7 @@
 #pragma once
 #include "Component.h"
 #include "Reflection/EventList.h"
+#include "Input/InputPlayer.h"
 #include "Curves/CurveAssets.h"
 #include "Utilities/Math/Physics.h"
 #include "Utilities/System/Debuggable.h"
@@ -61,7 +62,7 @@ namespace Krampus
 	/// Wheel pictures: actors given in front/rear wheel slots are placed and turned every frame; with only wheelTexture set, wheel
 	/// sprites are made at Play. The debug outline shows the wheels, suspensions and tire forces, in edit mode too.
 	///
-	/// Input (useDefaultInput): throttle Up / Z / W (side view also Right / D), brake and reverse Down / S (side view also Left / Q / A),
+	/// Input (useDefaultInput: player 0 gets the context _internal/VehicleDefault of KEngine/Content/Input): throttle Up / Z / W (side view also Right / D), brake and reverse Down / S (side view also Left / Q / A),
 	/// steering Left / Right / Q / A / D, handbrake Space; gamepad: RT throttle, LT brake, left stick steering, A handbrake.
 	/// Scripts: SetThrottleInput, SetBrakeInput, SetSteeringInput, SetHandbrakeInput, ShiftUp / ShiftDown, SetParked.
 	///
@@ -214,6 +215,8 @@ namespace Krampus
 		bool			visualsPending		= false;	// wheel sprites to make in the next Tick (not during BeginPlay)
 		bool			spawnedVisual[4]	= { };		// slots filled with a sprite made by the component (destroyed with it)
 		bool			defaultShiftUp		= false, defaultShiftDown = false;	// keys held last frame (manual gearbox)
+		HeldInputContext		defaultInput;	// _internal/VehicleDefault while useDefaultInput
+		InputActionInstance*	defaultActions[6] = { };	// throttle, brake, steer, handbrake, shift up, shift down
 		Event<const float&>::ListenerHandle	stepHandle;
 		Event<>::ListenerHandle			resolveHandle;
 

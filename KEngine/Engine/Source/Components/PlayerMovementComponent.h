@@ -3,6 +3,7 @@
 #include "DrivenBody.h"
 #include "GameplayTags/GameplayTag.h"
 #include "Reflection/EventList.h"
+#include "Input/InputPlayer.h"
 #include "Utilities/Math/Physics.h"
 #include "Utilities/System/Debuggable.h"
 #include "box2d/box2d.h"
@@ -34,7 +35,7 @@ namespace Krampus
 	/// Collisions: a capsule (or the shape of the actor's PhysicsComponent) is swept in the box2d world and slides along what it hits.
 	/// It moves the ACTOR: a dynamic PhysicsComponent of the actor is made kinematic (it still pushes crates and is seen by triggers).
 	///
-	/// Input: by default it reads the keyboard and the first gamepad (useDefaultInput):
+	/// Input: by default (useDefaultInput) it gives player 0 the context _internal/PlayerDefault (KEngine/Content/Input) and reads its actions:
 	///     move: arrows / ZQSD / WASD / left stick, jump: Space / A, sprint: Left Shift / LB, crouch: C / Left Ctrl (Down in a platformer),
 	///     dash: F / B.
 	/// Scripts drive it instead with AddMovementInput, Jump / StopJumping, Crouch / UnCrouch, StartSprint / StopSprint, Dash.
@@ -193,6 +194,8 @@ namespace Krampus
 		bool			dashPressed			= false;
 		bool			defaultJump			= false;	// keys held last frame (edges of the default input)
 		bool			defaultDash			= false;
+		HeldInputContext		defaultInput;	// _internal/PlayerDefault while useDefaultInput
+		InputActionInstance*	defaultActions[5] = { };	// move, jump, sprint, crouch, dash
 		FVector2		padStick;
 
 		// Jump, dash, walls

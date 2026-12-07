@@ -174,7 +174,10 @@ namespace Krampus::EngineClassHelpers
 		_info.componentFactory = [](Actor* _owner) -> Component* { return _owner->AddComponent<InputComponent>(); };
 		_info.AddAccessor<InputComponent, std::string>("bindings",
 			[](InputComponent& _c) { return InputComponent::EncodeBindings(_c.bindings); },
-			[](InputComponent& _c, const std::string& _v) { _c.bindings = InputComponent::DecodeBindings(_v); _c.ApplyBindings(); }).Tooltip("Inputs (key, mouse, gamepad, system) and the functions each one calls.").Type(PropertyType::InputBindings);
+			[](InputComponent& _c, const std::string& _v) { _c.bindings = InputComponent::DecodeBindings(_v); _c.ApplyBindings(); }).Tooltip("Inputs (key, mouse, gamepad, system) or input actions, and the functions each one calls.").Type(PropertyType::InputBindings);
+		_info.AddProperty<InputComponent, std::string>("contexts", &InputComponent::contexts).Tooltip("Input contexts (Content/Input, comma separated) the player has while this actor plays: added when it starts, removed when it is destroyed.").Type(PropertyType::InputContexts);
+		_info.AddAccessor<InputComponent, int>("playerIndex", [](InputComponent& _c) { return _c.playerIndex; },
+			[](InputComponent& _c, const int& _v) { _c.playerIndex = _v; _c.ApplyBindings(); }, 0.f, 3.f).Tooltip("The local player whose actions this component listens to and gets the contexts (0 in a solo game).");
 	}
 
 	}

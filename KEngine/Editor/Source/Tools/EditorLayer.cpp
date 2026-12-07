@@ -79,6 +79,7 @@ void EditorLayer::OnDetach()
 	if (IsHotReloading()) SaveSettings();	// the settings changed and not saved yet survive a rebuild
 	if (IsHotReloading()) SaveShapeEditorChanges();
 	if (IsHotReloading()) SaveCurveEditorChanges();
+	if (IsHotReloading()) SaveInputMappingChanges();
 	if (IsHotReloading()) SaveShaderEditorChanges();
 	if (IsHotReloading()) SaveSession(context);
 	else DeleteAutoSave();	// a normal exit: nothing to recover next time
@@ -211,6 +212,8 @@ void EditorLayer::OnRender(Window& _window)
 	DrawSpriteEditor(context);
 	DrawShapeEditor(context);
 	DrawCurveEditor(context);
+	DrawInputMappingEditor(context);
+	DrawInputDebugger(context);
 	DrawPluginsWindow(context);
 	DrawEditorPluginWindows(context);	// the windows of the plugins (Plugins/<Name>/Source/Editor)
 	DrawNotifications();	// last: over every window
@@ -253,7 +256,7 @@ void EditorLayer::BuildDefaultLayout(unsigned int _dockspace)
 void EditorLayer::HandleShortcuts()
 {
 	// The Curve Editor has its own undo, copy and paste while it has the focus.
-	const bool _sceneKeys = !CurveEditorFocused();
+	const bool _sceneKeys = !CurveEditorFocused() && !InputMappingEditorFocused();
 	if (_sceneKeys && Shortcuts::Pressed("Undo"))
 		context.history.Undo(context);
 	if (_sceneKeys && (Shortcuts::Pressed("Redo") || Shortcuts::Pressed("Redo (second key)")))

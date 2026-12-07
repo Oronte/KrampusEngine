@@ -1,0 +1,6 @@
+version = 1
+type = Axis2D
+aggregation = SumClamped
+consume = false
+category = Player movement
+description = Walk or run (PlayerMovementComponent default input).

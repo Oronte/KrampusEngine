@@ -1,0 +1,6 @@
+# KrampusEngine input action
+version = 1
+type = Bool
+aggregation = SumClamped
+consume = true
+description = test decription

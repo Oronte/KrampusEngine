@@ -7,6 +7,7 @@
 #include "Actors/Actor.h"
 #include "Components/InputComponent.h"
 #include "Managers/InputManager.h"
+#include "Input/InputAssets.h"
 #include "Graphics/Shapes/ShapeAssets.h"
 #include "Graphics/Shaders/ShaderMaterial.h"
 #include "EditorTheme.h"
@@ -106,7 +107,8 @@ namespace Krampus::InspectorInternal
 	}
 
 	// One block per call: Target, Component, Function, Argument and a button to remove it. Returns true when the list changed.
-	bool DrawEventList(const PropertyInfo& _property, IGameObject& _owner, std::string& _text)
+	// _eventValue: the list is fired with a value (an input action): a call can take it instead of a fixed argument.
+	bool DrawEventList(const PropertyInfo& _property, IGameObject& _owner, std::string& _text, const bool _eventValue)
 	{
 		EventList _list = EventList::Decode(_text);
 		bool _changed = false;
@@ -220,8 +222,23 @@ namespace Krampus::InspectorInternal
 					{
 						if (_call.argument.index() != DefaultArgument(_current->argumentType).index())
 							_call.argument = DefaultArgument(_current->argumentType);
-						if (DrawArgument(*_current, _call.argument)) _changed = true;
-						EditorUI::Tooltip("The value given to the function.");
+						PropertyValue _unused;
+						const bool _canTakeValue = _eventValue && EventList::ConvertEventValue(PropertyValue(0.f), _current->argumentType, _unused);
+						if (_call.useEventValue && !_canTakeValue)
+						{
+							_call.useEventValue = false;
+							_changed = true;
+						}
+						if (_canTakeValue)
+						{
+							if (ImGui::Checkbox("Action value", &_call.useEventValue)) _changed = true;
+							EditorUI::Tooltip("Give the function the value of the action (a bool, a float or a vector, converted to the argument's type) instead of a fixed value.");
+						}
+						if (!_call.useEventValue)
+						{
+							if (DrawArgument(*_current, _call.argument)) _changed = true;
+							EditorUI::Tooltip("The value given to the function.");
+						}
 					}
 				}
 
@@ -262,10 +279,30 @@ namespace Krampus::InspectorInternal
 				ImGui::PushID(_i);
 				ImGui::Separator();
 
+				std::string _actionName;
+				InputTriggerEvent _actionEvent = InputTriggerEvent::Triggered;
+				const bool _isAction = !_messages && InputComponent::ParseActionSource(_bindings[_i].source, _actionName, _actionEvent);
+				if (_isAction)
+				{
+					ImGui::SetNextItemWidth(140.f);
+					if (ImGui::BeginCombo("##actionEvent", ToString(_actionEvent)))
+					{
+						for (const InputTriggerEvent _event : { InputTriggerEvent::Started, InputTriggerEvent::Ongoing, InputTriggerEvent::Triggered, InputTriggerEvent::Completed, InputTriggerEvent::Canceled })
+							if (ImGui::Selectable(ToString(_event), _event == _actionEvent))
+							{
+								_bindings[_i].source = InputComponent::ActionSource(_actionName, _event);
+								_changed = true;
+							}
+						ImGui::EndCombo();
+					}
+					EditorUI::Tooltip("When the calls run: Started (the input begins), Ongoing (not yet triggered, a Hold for example), Triggered (every frame the action is done), Completed (it ends after being triggered), Canceled (it ends before).");
+					ImGui::SameLine();
+				}
+
 				PropertyInfo _list;
-				_list.name = _bindings[_i].source;
+				_list.name = _isAction ? "Action " + _actionName : _bindings[_i].source;
 				std::string _calls = _bindings[_i].calls.Encode();
-				if (DrawEventList(_list, _owner, _calls))
+				if (DrawEventList(_list, _owner, _calls, _isAction))
 				{
 					_bindings[_i].calls = EventList::Decode(_calls);
 					_changed = true;
@@ -306,6 +343,17 @@ namespace Krampus::InspectorInternal
 				ImGui::BeginChild("InputList", ImVec2(260.f, 300.f), ImGuiChildFlags_Borders);
 
 				const std::string _search = Lower(_filter);
+				for (const std::string& _name : InputAssets::ListActions())
+				{
+					if (!_search.empty() && Lower("Action " + _name).find(_search) == std::string::npos) continue;
+					if (ImGui::Selectable(("Action " + _name).c_str()))
+					{
+						_bindings.push_back(InputComponent::Binding{ InputComponent::ActionSource(_name, InputTriggerEvent::Triggered), EventList() });
+						_changed = true;
+						ImGui::CloseCurrentPopup();
+					}
+					EditorUI::Tooltip("An input action (Content/Input): its event is chosen after (Triggered by default), the functions can get its value.");
+				}
 				if (g_historyContext)
 					for (const std::string& _name : g_historyContext->engine->GetInputManager()->GetEventNames())
 					{

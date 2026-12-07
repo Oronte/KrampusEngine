@@ -152,6 +152,7 @@ std::string EventList::Encode() const
 	{
 		if (!_text.empty()) _text += ';';
 		_text += Escape(_call.target) + "|" + Escape(_call.component) + "|" + Escape(_call.function) + "|" + Escape(EncodeValue(_call.argument));
+		if (_call.useEventValue) _text += "|e";	// fifth field only when set: older lists read the same
 	}
 	return _text;
 }
@@ -171,12 +172,32 @@ EventList EventList::Decode(const std::string& _text)
 		_call.component = Unescape(_fields[1]);
 		_call.function = Unescape(_fields[2]);
 		_call.argument = DecodeValue(Unescape(_fields[3]));
+		_call.useEventValue = _fields.size() > 4 && _fields[4] == "e";
 		_list.calls.push_back(std::move(_call));
 	}
 	return _list;
 }
 
-void EventList::Invoke(IGameObject* _owner) const
+bool EventList::ConvertEventValue(const PropertyValue& _value, const PropertyType _type, PropertyValue& _out)
+{
+	FVector2 _vector;
+	if (const bool* _b = std::get_if<bool>(&_value)) _vector.x = *_b ? 1.f : 0.f;
+	else if (const float* _f = std::get_if<float>(&_value)) _vector.x = *_f;
+	else if (const int* _i = std::get_if<int>(&_value)) _vector.x = static_cast<float>(*_i);
+	else if (const FVector2* _v = std::get_if<FVector2>(&_value)) _vector = *_v;
+	else return false;
+
+	switch (_type)
+	{
+	case PropertyType::Bool:	_out = _vector.x != 0.f || _vector.y != 0.f; return true;
+	case PropertyType::Int:		_out = static_cast<int>(std::lround(_vector.x)); return true;
+	case PropertyType::Float:	_out = _vector.x; return true;
+	case PropertyType::Vector2:	_out = _vector; return true;
+	default:					return false;
+	}
+}
+
+void EventList::Invoke(IGameObject* _owner, const PropertyValue* _eventValue) const
 {
 	if (calls.empty() || !_owner) return;
 
@@ -212,9 +233,21 @@ void EventList::Invoke(IGameObject* _owner) const
 				break;
 			}
 
+			const PropertyValue* _argument = _function->hasArgument ? &_call.argument : nullptr;
+			PropertyValue _converted;
+			if (_argument && _call.useEventValue && _eventValue)
+			{
+				if (!ConvertEventValue(*_eventValue, _function->argumentType, _converted))
+				{
+					LOG_WARNING("Event: \"" + _call.function + "\" cannot take the value of the event (its argument is not a bool, int, float or vector)");
+					break;
+				}
+				_argument = &_converted;
+			}
+
 			try
 			{
-				_function->call(_object, _function->hasArgument ? &_call.argument : nullptr);
+				_function->call(_object, _argument);
 			}
 			catch (const std::bad_variant_access&)
 			{

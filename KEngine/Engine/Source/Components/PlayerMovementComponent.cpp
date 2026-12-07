@@ -76,41 +76,30 @@ void PlayerMovementComponent::Dash()			{ dashPressed = true; }
 
 void PlayerMovementComponent::ReadDefaultInput()
 {
-	Engine* _world = GetWorld();
-	const bool _focus = _world->GetWindowRef().HasFocus();	// the keyboard of the whole computer is polled
-	InputManager& _in = *_world->GetInputManager();
-	const auto _held = [_focus](const InputManager::Input& _input) { return _focus && _input.IsPressed(); };
-
-	FVector2 _direction;
-	if (_held(_in.ArrowLeft) || _held(_in.Q) || _held(_in.A))	_direction.x -= 1.f;
-	if (_held(_in.ArrowRight) || _held(_in.D))					_direction.x += 1.f;
-	if (_held(_in.ArrowUp) || _held(_in.Z) || _held(_in.W))		_direction.y -= 1.f;
-	if (_held(_in.ArrowDown) || _held(_in.S))					_direction.y += 1.f;
-
-	// The first gamepad (SFML numbers the Xbox buttons A 0, B 1, X 2, Y 3, LB 4, RB 5).
-	bool _padJump = false, _padSprint = false, _padDash = false;
-	if (_focus && sf::Joystick::isConnected(0))
+	if (!defaultInput.player)
 	{
-		const FVector2 _stick(sf::Joystick::getAxisPosition(0, sf::Joystick::Axis::X) / 100.f, sf::Joystick::getAxisPosition(0, sf::Joystick::Axis::Y) / 100.f);
-		if (_stick.Length() > inputDeadZone) _direction += _stick;
-		_padJump = sf::Joystick::isButtonPressed(0, 0);
-		_padDash = sf::Joystick::isButtonPressed(0, 1);
-		_padSprint = sf::Joystick::isButtonPressed(0, 4);
+		InputPlayer& _player = GetWorld()->GetInputManager()->GetPlayer(0);
+		defaultInput.Acquire(_player, "_internal/PlayerDefault");
+		const char* _names[] = { "_internal/PlayerMove", "_internal/PlayerJump", "_internal/PlayerSprint", "_internal/PlayerCrouch", "_internal/PlayerDash" };
+		for (size_t _i = 0; _i < std::size(_names); ++_i) defaultActions[_i] = _player.FindAction(_names[_i]);
 	}
+
+	// The InputManager already ignores the keys while the window has no focus or the editor uses them.
+	const FVector2 _direction = defaultActions[0]->GetValue<FVector2>();
 	AddMovementInput(_direction);
 
-	const bool _jump = _held(_in.Space) || _padJump;
+	const bool _jump = defaultActions[1]->IsTriggered();
 	if (_jump && !defaultJump) Jump();
 	if (!_jump && defaultJump) StopJumping();
 	defaultJump = _jump;
 
-	const bool _dash = _held(_in.F) || _padDash;
+	const bool _dash = defaultActions[4]->IsTriggered();
 	if (_dash && !defaultDash) Dash();
 	defaultDash = _dash;
 
-	wantsSprint = _held(_in.LShift) || _padSprint;
+	wantsSprint = defaultActions[2]->IsTriggered();
 	const bool _platformer = static_cast<PlayerMovementType>(movementType) == PlayerMovementType::Platformer;
-	wantsCrouch = _held(_in.C) || _held(_in.LControl) || (_platformer && _direction.y > 0.5f);
+	wantsCrouch = defaultActions[3]->IsTriggered() || (_platformer && _direction.y > 0.5f);
 }
 
 // ---- Tick
@@ -133,6 +122,7 @@ void PlayerMovementComponent::Tick(const Float& _deltaTime)
 	Depenetrate();
 
 	if (useDefaultInput) ReadDefaultInput();
+	else defaultInput.Release();
 	FVector2 _input = pendingInput;
 	pendingInput = FVector2();
 	if (_input.Length() > 1.f) _input = _input.Normalized();

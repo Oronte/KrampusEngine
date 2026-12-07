@@ -52,6 +52,15 @@ namespace Krampus::EngineClassHelpers
 	}
 
 	{
+		ClassInfo& _info = Describe("InputSettings", "IGameObject");
+		AddLive(_info, "defaultContexts", &InputSettings::defaultContexts).Tooltip("Input contexts of Content/Input (.kinputcontext) the game always has, comma separated: \"Gameplay, Global\".");
+		AddLive(_info, "localPlayers", &InputSettings::localPlayers, 1.f, 4.f).Tooltip("Players on this machine. 1: the keyboard and every gamepad. More: player i reads gamepad i, player 0 the keyboard and mouse too.");
+		AddLive(_info, "useXInput", &InputSettings::useXInput).Tooltip("Read the Xbox pads through XInput: separate triggers and vibration. Off: SFML reads every pad.");
+		AddLive(_info, "vibration", &InputSettings::vibration).Tooltip("Gamepads may vibrate (XInput pads only). A player may want it off.");
+		AddLive(_info, "vibrationStrength", &InputSettings::vibrationStrength, 0.f, 1.f).Tooltip("Strength of every vibration, times what the game asks (1: as asked).");
+	}
+
+	{
 		ClassInfo& _info = Describe("ShipSettings", "IGameObject");
 		_info.AddProperty<ShipSettings, std::string>("startScene", &ShipSettings::startScene).Tooltip("The scene the game (and the editor) opens first.").Type(PropertyType::Scene);
 		_info.AddProperty<ShipSettings, std::string>("gameName", &ShipSettings::gameName).Tooltip("Name of the game: the window title and the name of the packaged files.");

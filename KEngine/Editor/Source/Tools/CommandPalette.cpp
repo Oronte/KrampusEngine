@@ -83,6 +83,8 @@ namespace
 		_add("Tools", "Sprite Editor", []() { OpenSpriteEditor(); });
 		_add("Tools", "Shape Editor", []() { OpenShapeEditor(); });
 		_add("Tools", "Curve Editor", []() { OpenCurveEditor(); });
+		_add("Tools", "Input Mapping Editor", []() { OpenInputMappingEditor(); });
+		_add("Tools", "Input Debugger", []() { OpenInputDebugger(); });
 		_add("Tools", "Shader Editor", []() { OpenShaderEditor(); });
 		_add("Tools", "Plugins", []() { OpenPluginsWindow(); });
 		ForEachEditorPluginCommand(_context, [&](const std::string& _plugin, PluginCommand& _command)

@@ -290,6 +290,12 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 			if (ImGui::MenuItem("Curve Editor"))
 				OpenCurveEditor();
 			EditorUI::Tooltip("Float curves of Content/Curves (like Unreal's UCurveFloat): read by scripts through a CurveFloat property.");
+			if (ImGui::MenuItem("Input Mapping Editor"))
+				OpenInputMappingEditor();
+			EditorUI::Tooltip("The input actions (Jump, Move...) and contexts (which keys, buttons and sticks drive them) of Content/Input, with a live test.");
+			if (ImGui::MenuItem("Input Debugger"))
+				OpenInputDebugger();
+			EditorUI::Tooltip("Live view of the input: devices, pads, players, active contexts, actions and their state, history.");
 			if (ImGui::MenuItem("Shader Editor"))
 				OpenShaderEditor();
 			if (ImGui::MenuItem("Plugins"))
@@ -396,7 +402,7 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 	}
 	ImGui::PopStyleColor();
 
-	if (Shortcuts::Pressed("Save Scene") && !CurveEditorFocused())	// in the Curve Editor it saves the curve
+	if (Shortcuts::Pressed("Save Scene") && !CurveEditorFocused() && !InputMappingEditorFocused())	// in those editors it saves what they edit
 	{
 		if (_context.playing) LOG_WARNING("Editor: stop Play before saving the scene");
 		else if (_context.scenePath.empty()) _openSaveAs = true;

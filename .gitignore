@@ -417,3 +417,6 @@ CLAUDE.md
 *.vcxproj.filters
 # KrampusEngine: Saved/ = what the engine and the editor write as they run (logs, crashes, screenshots, saves, undo...)
 Saved/
+
+Tests/
+AGENTS.md

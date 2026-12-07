@@ -1,0 +1,24 @@
+version = 1
+priority = 0
+exclusive = false
+requireRelease = true
+description = Default keys of PlayerMovementComponent (useDefaultInput): arrows / ZQSD / WASD / left stick, Space / A jump, Left Shift / LB sprint, C / Left Ctrl crouch, F / B dash.
+binding = _internal/PlayerMove | Key.Left | scale=-1,0
+binding = _internal/PlayerMove | Key.Q | scale=-1,0
+binding = _internal/PlayerMove | Key.A | scale=-1,0
+binding = _internal/PlayerMove | Key.Right | scale=1,0
+binding = _internal/PlayerMove | Key.D | scale=1,0
+binding = _internal/PlayerMove | Key.Up | scale=0,-1
+binding = _internal/PlayerMove | Key.Z | scale=0,-1
+binding = _internal/PlayerMove | Key.W | scale=0,-1
+binding = _internal/PlayerMove | Key.Down | scale=0,1
+binding = _internal/PlayerMove | Key.S | scale=0,1
+binding = _internal/PlayerMove | Pad.LeftStick | deadzone=0.2
+binding = _internal/PlayerJump | Key.Space
+binding = _internal/PlayerJump | Pad.A
+binding = _internal/PlayerSprint | Key.LShift
+binding = _internal/PlayerSprint | Pad.LB
+binding = _internal/PlayerCrouch | Key.C
+binding = _internal/PlayerCrouch | Key.LControl
+binding = _internal/PlayerDash | Key.F
+binding = _internal/PlayerDash | Pad.B

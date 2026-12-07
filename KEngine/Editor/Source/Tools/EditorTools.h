@@ -49,4 +49,16 @@ namespace Krampus
 	void SaveCurveEditorChanges();
 	/// <summary>True while the Curve Editor has the focus: Undo, Copy, Paste and Save act on the curve, not on the scene.</summary>
 	bool CurveEditorFocused();
+
+	/// <summary>Opens the Input Mapping Editor (Tools > Input Mapping Editor), on an action and / or a context when given.</summary>
+	void OpenInputMappingEditor(const std::string& _action = "", const std::string& _context = "");
+	void DrawInputMappingEditor(EditorContext& _context);
+	/// <summary>Saves the open action and context if they have changes (before a hot reload, which would lose them).</summary>
+	void SaveInputMappingChanges();
+	/// <summary>True while the Input Mapping Editor has the focus: Undo, Redo, Save, Delete and Duplicate act on it, not on the scene.</summary>
+	bool InputMappingEditorFocused();
+
+	/// <summary>Opens the Input Debugger (Tools > Input Debugger): devices, players, contexts, actions and history, live.</summary>
+	void OpenInputDebugger();
+	void DrawInputDebugger(EditorContext& _context);
 }

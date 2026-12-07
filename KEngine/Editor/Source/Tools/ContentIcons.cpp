@@ -5,6 +5,7 @@
 #include "Scene/Scene.h"
 #include "Graphics/Shapes/ShapeAssets.h"
 #include "Curves/CurveAssets.h"
+#include "Input/InputAssets.h"
 #include "CurveEditorInternal.h"
 #include "ScriptCreator.h"
 #include "FileDrop.h"
@@ -78,6 +79,15 @@ namespace Krampus::ContentInternal
 		return _relative.generic_string();
 	}
 
+	std::string InputNameOf(const std::filesystem::path& _file)
+	{
+		std::error_code _error;
+		std::filesystem::path _relative = std::filesystem::relative(_file, InputAssets::Folder(), _error);
+		if (_error || _relative.empty() || _relative.begin()->string() == "..") _relative = _file.filename();
+		_relative.replace_extension();
+		return _relative.generic_string();
+	}
+
 	Kind KindOf(const std::filesystem::directory_entry& _entry)
 	{
 		if (_entry.is_directory()) return Kind::Folder;
@@ -91,6 +101,8 @@ namespace Krampus::ContentInternal
 		if (_extension == ".ttf" || _extension == ".otf")												return Kind::Font;
 		if (_extension == ShapeAssets::EXTENSION)															return Kind::Shape;
 		if (_extension == CurveAssets::EXTENSION)															return Kind::Curve;
+		if (_extension == InputAssets::ACTION_EXTENSION)													return Kind::InputAction;
+		if (_extension == InputAssets::CONTEXT_EXTENSION)													return Kind::InputContext;
 		if (_extension == ".frag" || _extension == ".vert")													return Kind::Shader;
 		return Kind::Other;
 	}
@@ -107,6 +119,8 @@ namespace Krampus::ContentInternal
 		case Kind::Font:	return "Font";
 		case Kind::Shape:	return "Shape";
 		case Kind::Curve:	return "Curve";
+		case Kind::InputAction:		return "Input Action";
+		case Kind::InputContext:	return "Input Context";
 		case Kind::Shader:	return "Shader";
 		default:			return "File";
 		}
@@ -204,6 +218,8 @@ namespace Krampus::ContentInternal
 		case Kind::Shape:	DrawBadge(_draw, _min, _max, IM_COL32(90, 150, 255, 255), IM_COL32(40, 80, 170, 255), "SHP"); break;
 		case Kind::Curve:	CurveEditor::DrawPreview(_draw, _min, _max, CurveNameOf(_entry.path())); break;
 		case Kind::Shader:	DrawBadge(_draw, _min, _max, IM_COL32(190, 110, 240, 255), IM_COL32(100, 50, 150, 255), "GLSL"); break;
+		case Kind::InputAction:		DrawBadge(_draw, _min, _max, IM_COL32(240, 90, 90, 255), IM_COL32(150, 40, 40, 255), "IA"); break;
+		case Kind::InputContext:	DrawBadge(_draw, _min, _max, IM_COL32(240, 170, 60, 255), IM_COL32(150, 95, 25, 255), "IMC"); break;
 		default:			DrawFileIcon(_draw, _min, _max, LowerExtension(_entry.path())); break;
 		}
 	}

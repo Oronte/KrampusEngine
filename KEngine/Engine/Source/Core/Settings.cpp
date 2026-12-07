@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "Managers/InputManager.h"
 #include "Core/AssetPack.h"
 #include "Core/Engine.h"
 #include "Network/NetworkManager.h"
@@ -79,6 +80,7 @@ namespace
 		case PropertyType::Curve:
 		case PropertyType::CurveVector:
 		case PropertyType::CurveColor:
+		case PropertyType::InputContexts:
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:
 		case PropertyType::Sound:	return PropertyValue(_text);
@@ -225,7 +227,7 @@ void ShipSettings::ResetToDefaults()
 // ---- All of them
 
 EngineSettings::EngineSettings()
-	: sections { &logger, &physics, &time, &window, &audio, &network, &ship }
+	: sections { &logger, &physics, &time, &window, &audio, &input, &network, &ship }
 {
 }
 
@@ -365,6 +367,27 @@ bool EngineSettings::LoadSections(const std::filesystem::path& _path, const std:
 		}
 	}
 	return true;
+}
+
+// ---- Input
+
+void InputSettings::Apply()
+{
+	if (!engine) return;
+	InputManager* _input = engine->GetInputManager();
+	_input->SetDefaultContexts(defaultContexts);
+	_input->SetPlayerCount(localPlayers);
+	_input->SetUseXInput(useXInput);
+	_input->SetVibrationSettings(vibration, vibrationStrength);
+}
+
+void InputSettings::ResetToDefaults()
+{
+	defaultContexts.clear();
+	localPlayers = 1;
+	useXInput = true;
+	vibration = true;
+	vibrationStrength = 1.f;
 }
 
 // ---- Network

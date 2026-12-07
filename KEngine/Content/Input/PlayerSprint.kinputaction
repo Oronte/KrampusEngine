@@ -1,0 +1,6 @@
+version = 1
+type = Bool
+aggregation = SumClamped
+consume = false
+category = Player movement
+description = Sprint while held (PlayerMovementComponent default input).

@@ -23,7 +23,7 @@ namespace Krampus::InspectorInternal
 	bool DrawFlags(const PropertyInfo& _property, int& _bits);
 
 	// InspectorEvents.cpp
-	bool DrawEventList(const PropertyInfo& _property, IGameObject& _owner, std::string& _text);
+	bool DrawEventList(const PropertyInfo& _property, IGameObject& _owner, std::string& _text, bool _eventValue = false);
 	bool DrawInputBindings(const PropertyInfo& _property, IGameObject& _owner, std::string& _text, bool _messages = false);
 	bool DrawReferencePicker(const PropertyInfo& _property, IGameObject& _owner, std::string& _text);
 

@@ -5,6 +5,7 @@ namespace Krampus
 {
 
 	using PropertyValue = std::variant<bool, int, float, std::string, FVector2, Color>;
+	enum class PropertyType : std::uint8_t;	// Reflection.h
 
 	/// <summary>
 	/// One call of an event list: "when the event happens, call this function of this object with this argument".
@@ -17,6 +18,7 @@ namespace Krampus
 		std::string		component;
 		std::string		function;
 		PropertyValue	argument	= std::string();	// used when the function takes one
+		bool			useEventValue	= false;	// the function gets the value of the event (an input action's value) instead of argument
 	};
 
 	/// <summary>
@@ -32,7 +34,12 @@ namespace Krampus
 		static EventList Decode(const std::string& _text);
 
 		/// <summary>Calls every function of the list. _owner is the object the list belongs to (it gives the level and the "" target).</summary>
-		void Invoke(IGameObject* _owner) const;
+		/// _eventValue: the value of what fired the list (an input action), given to the calls that have useEventValue.
+		void Invoke(IGameObject* _owner, const PropertyValue* _eventValue = nullptr) const;
+
+		/// <summary>_value converted to an argument of type _type (bool, int, float or vector2 accept a bool, float or vector2).
+		/// False when the type cannot take an event value (a string, a color...).</summary>
+		static bool ConvertEventValue(const PropertyValue& _value, PropertyType _type, PropertyValue& _out);
 
 		/// <summary>The object a call points at (the actor, the widget or one of their components), or nullptr if it does not exist. For target "Game", _owner itself.</summary>
 		static IGameObject* Resolve(IGameObject* _owner, const EventCall& _call);

@@ -282,6 +282,8 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 					else if (_kind == Kind::Script)	OpenSolution(_entry.path());
 						else if (_kind == Kind::Shape)	OpenShapeEditor(ShapeNameOf(_entry.path()));
 						else if (_kind == Kind::Curve)	OpenCurveEditor(CurveNameOf(_entry.path()));
+						else if (_kind == Kind::InputAction)	OpenInputMappingEditor(InputNameOf(_entry.path()), "");
+						else if (_kind == Kind::InputContext)	OpenInputMappingEditor("", InputNameOf(_entry.path()));
 						else if (_kind == Kind::Shader)	OpenShaderEditor(ShaderNameOf(_entry.path()));
 					else							OpenWithSystem(_entry.path());
 				}
@@ -325,6 +327,8 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 						else if (_kind == Kind::Script)	OpenSolution(_entry.path());
 						else if (_kind == Kind::Shape)	OpenShapeEditor(ShapeNameOf(_entry.path()));
 						else if (_kind == Kind::Curve)	OpenCurveEditor(CurveNameOf(_entry.path()));
+						else if (_kind == Kind::InputAction)	OpenInputMappingEditor(InputNameOf(_entry.path()), "");
+						else if (_kind == Kind::InputContext)	OpenInputMappingEditor("", InputNameOf(_entry.path()));
 						else if (_kind == Kind::Shader)	OpenShaderEditor(ShaderNameOf(_entry.path()));
 						else							OpenWithSystem(_entry.path());
 					}

@@ -4,6 +4,70 @@
 Krampus::InputComponent::InputComponent(Actor* _owner)
 	: Component(_owner) { }
 
+Krampus::InputComponent::~InputComponent()
+{
+	ReleaseContexts();	// BeginDestroy did it, unless the component was destroyed without it
+}
+
+Krampus::InputPlayer& Krampus::InputComponent::GetPlayer() const
+{
+	InputManager* _input = GetWorld()->GetInputManager();
+	return _input->GetPlayer(std::clamp(playerIndex, 0, InputManager::MaxPlayers - 1));	// an inactive player exists, it reads nothing
+}
+
+void Krampus::InputComponent::BeginPlay()
+{
+	Component::BeginPlay();
+	ReleaseContexts();
+	contextPlayer = &GetPlayer();
+	std::stringstream _stream(contexts);
+	std::string _name;
+	while (std::getline(_stream, _name, ','))
+	{
+		const size_t _first = _name.find_first_not_of(' '), _last = _name.find_last_not_of(' ');
+		if (_first == std::string::npos) continue;
+		_name = _name.substr(_first, _last - _first + 1);
+		if (contextPlayer->AcquireContext(_name)) acquiredContexts.push_back(_name);
+	}
+}
+
+void Krampus::InputComponent::BeginDestroy()
+{
+	ReleaseContexts();
+	Component::BeginDestroy();
+}
+
+void Krampus::InputComponent::ReleaseContexts()
+{
+	if (contextPlayer)
+		for (const std::string& _name : acquiredContexts) contextPlayer->ReleaseContext(_name);
+	acquiredContexts.clear();
+	contextPlayer = nullptr;
+}
+
+void Krampus::InputComponent::BindActionData(const std::string& _action, const InputTriggerEvent _event, std::function<void(const InputActionEventData&)> _callback)
+{
+	InputActionInstance* _instance = GetPlayer().FindAction(_action);
+	actionHandles.push_back(_instance->onEvent.AddListener([this, _event, _callback = std::move(_callback)](const InputActionEventData& _data)
+		{
+			if (_data.event == _event && IsActive()) _callback(_data);
+		}));
+}
+
+std::string Krampus::InputComponent::ActionSource(const std::string& _action, const InputTriggerEvent _event)
+{
+	return "Action:" + _action + ":" + Krampus::ToString(_event);
+}
+
+bool Krampus::InputComponent::ParseActionSource(const std::string& _source, std::string& _action, InputTriggerEvent& _event)
+{
+	if (!_source.starts_with("Action:")) return false;
+	const size_t _colon = _source.rfind(':');
+	if (_colon <= 7) return false;
+	_action = _source.substr(7, _colon - 7);
+	return Krampus::Parse(_source.substr(_colon + 1), _event);
+}
+
 std::string Krampus::InputComponent::ToString() const
 {
 	const Int& _totalCount = handlesVoid.size() + handlesFloat.size() + handlesFVector2.size() + handlesIVector2.size();
@@ -57,10 +121,36 @@ void Krampus::InputComponent::Bind(Event<IVector2>* _event, std::function<void(I
 void Krampus::InputComponent::ApplyBindings()
 {
 	bindingHandles.clear();
+	actionBindingHandles.clear();
 
 	InputManager* _input = GetWorld()->GetInputManager();
 	for (const Binding& _binding : bindings)
 	{
+		std::string _actionName;
+		InputTriggerEvent _actionEvent;
+		if (ParseActionSource(_binding.source, _actionName, _actionEvent))
+		{
+			InputActionInstance* _instance = GetPlayer().FindAction(_actionName);
+			actionBindingHandles.push_back(_instance->onEvent.AddListener([this, _actionEvent, _calls = _binding.calls](const InputActionEventData& _data)
+				{
+					if (_data.event != _actionEvent || !IsActive()) return;
+					PropertyValue _value;
+					switch (_data.value.type)
+					{
+					case InputValueType::Bool:		_value = static_cast<bool>(_data.value.Get<Bool>()); break;
+					case InputValueType::Axis1D:	_value = _data.value.Get<Float>(); break;
+					default:						_value = _data.value.Get<FVector2>(); break;
+					}
+					_calls.Invoke(this, &_value);
+				}));
+			continue;
+		}
+		if (_binding.source.starts_with("Action:"))
+		{
+			LOG_WARNING("InputComponent: unreadable action binding \"" + _binding.source + "\"");
+			continue;
+		}
+
 		// Copy of the list: the lambda must not depend on the vector, which can change.
 		const auto _call = [this, _calls = _binding.calls]() { if (IsActive()) _calls.Invoke(this); };
 

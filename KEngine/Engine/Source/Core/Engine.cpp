@@ -22,6 +22,7 @@ Engine::Engine(sf::RenderWindow* _hostWindow)
 
 	levelManager = std::make_unique<LevelManager>(this);
 	inputManager = std::make_unique<InputManager>(this);
+	inputManager->LoadAllBindings();	// the keys the players changed (save folder)
 	network = std::make_unique<NetworkManager>(this);
 	mouse = std::make_unique<Mouse>(this);
 
@@ -162,6 +163,9 @@ Bool Engine::Tick()
 	}
 
 	Profiler::Begin("Events");
+	// The input frame: begin, the events of the window, end (gamepads polled, A.Press... broadcast). What it gathers is read by
+	// the next Update: a press is seen once per frame, whatever the number of fixed physics steps.
+	inputManager->BeginFrame(!layerStack.BlocksInput() && GetWindowRef().HasFocus());
 	while (true)
 	{
 		const std::optional<sf::Event> _event = GetWindowRef().PollEvent();
@@ -178,14 +182,12 @@ Bool Engine::Tick()
 			LOG_MSG("Window: close requested");
 
 		const Bool _consumed = layerStack.DispatchEvent(*_event);
-		if (!_consumed && !layerStack.BlocksInput())
-			inputManager->Update(_event);
+		inputManager->HandleEvent(*_event, !_consumed && !layerStack.BlocksInput() && GetWindowRef().HasFocus());
 		// The system events always go through (focus, resize...), except a close a layer took: it asks the user first (the editor).
 		if (!_consumed || !_event->is<sf::Event::Closed>())
 			inputManager->UpdateSystemEvent(_event);
 	}
-	if (!layerStack.BlocksInput())
-		inputManager->UpdateOnPerform();
+	inputManager->EndFrame(!layerStack.BlocksInput() && GetWindowRef().HasFocus());
 
 	Profiler::End();
 	Profiler::EndFrame();

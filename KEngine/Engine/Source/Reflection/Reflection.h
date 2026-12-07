@@ -52,7 +52,8 @@ namespace Krampus
 		ComponentRef,	// a pointer to a component of an actor of the level, stored the same way
 		Curve,			// a CurveFloat: stored as a string (name of a curve of Content/Curves, without .kcurve), picked from a list, edited in the Curve Editor
 		CurveVector,	// a CurveVector: stored the same way, only Vector curves are listed
-		CurveColor		// a CurveLinearColor: stored the same way, only LinearColor curves are listed
+		CurveColor,		// a CurveLinearColor: stored the same way, only LinearColor curves are listed
+		InputContexts	// stored as a string ("Gameplay, Menu"): input contexts of Content/Input, picked from a list
 	};
 
 	/// <summary>

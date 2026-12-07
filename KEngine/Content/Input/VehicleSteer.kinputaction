@@ -1,0 +1,6 @@
+version = 1
+type = Axis1D
+aggregation = SumClamped
+consume = false
+category = Vehicle
+description = Steering, -1 left to 1 right; in side view it drives forward / backward (VehicleMovementComponent default input).

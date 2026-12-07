@@ -1,0 +1,6 @@
+version = 1
+type = Bool
+aggregation = SumClamped
+consume = false
+category = Vehicle
+description = Gear down, manual gearbox (VehicleMovementComponent default input).

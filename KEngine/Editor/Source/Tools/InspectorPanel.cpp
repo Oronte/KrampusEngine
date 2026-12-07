@@ -2,6 +2,7 @@
 #include "EditorPanels.h"
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
+#include "InputEditorInternal.h"
 #include "Reflection/Reflection.h"
 #include "Graphics/Resources/Animation.h"
 #include "UI/Widgets/Widget.h"
@@ -245,6 +246,9 @@ namespace Krampus::InspectorInternal
 		case PropertyType::CurveColor:
 			_changed = DrawCurvePicker(_property.name.c_str(), std::get<std::string>(_value), _property.type == PropertyType::Curve ? CurveType::Float
 				: _property.type == PropertyType::CurveVector ? CurveType::Vector : CurveType::LinearColor);
+			break;
+		case PropertyType::InputContexts:
+			_changed = InputEditor::DrawContextsPicker(_property.name.c_str(), std::get<std::string>(_value));
 			break;
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:

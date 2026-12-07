@@ -136,6 +136,10 @@ void Shortcuts::Initialize()
 	_add("Curve: Cubic Break",	"Curve Editor",	{ ImGuiKey_3, false, false, false });
 	_add("Curve: Linear",		"Curve Editor",	{ ImGuiKey_4, false, false, false });
 	_add("Curve: Constant",		"Curve Editor",	{ ImGuiKey_5, false, false, false });
+	// The Input Mapping Editor also answers Save Scene, Undo, Redo, Delete Selection and Duplicate while it has the focus.
+	_add("Input: Capture",		"Input Mapping Editor",	{ ImGuiKey_C, false, false, false });
+	_add("Input: Add Binding",	"Input Mapping Editor",	{ ImGuiKey_B, true, false, false });
+	_add("Input: Test",			"Input Mapping Editor",	{ ImGuiKey_T, true, false, false });
 
 	// The file only holds what was changed.
 	std::ifstream _file(FILE_PATH);

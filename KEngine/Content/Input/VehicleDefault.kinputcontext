@@ -1,0 +1,22 @@
+version = 1
+priority = 0
+exclusive = false
+requireRelease = true
+description = Default keys of VehicleMovementComponent (useDefaultInput): Up / Z / W / RT throttle, Down / S / LT brake, Left / Right / Q / A / D / left stick steering, Space / A handbrake, Left Shift / Left Ctrl gears.
+binding = _internal/VehicleThrottle | Key.Up
+binding = _internal/VehicleThrottle | Key.Z
+binding = _internal/VehicleThrottle | Key.W
+binding = _internal/VehicleThrottle | Pad.RT | deadzone=0.1
+binding = _internal/VehicleBrake | Key.Down
+binding = _internal/VehicleBrake | Key.S
+binding = _internal/VehicleBrake | Pad.LT | deadzone=0.1
+binding = _internal/VehicleSteer | Key.Left | scale=-1,1
+binding = _internal/VehicleSteer | Key.Q | scale=-1,1
+binding = _internal/VehicleSteer | Key.A | scale=-1,1
+binding = _internal/VehicleSteer | Key.Right
+binding = _internal/VehicleSteer | Key.D
+binding = _internal/VehicleSteer | Pad.LeftX | deadzone=0.2
+binding = _internal/VehicleHandbrake | Key.Space
+binding = _internal/VehicleHandbrake | Pad.A
+binding = _internal/VehicleShiftUp | Key.LShift
+binding = _internal/VehicleShiftDown | Key.LControl
