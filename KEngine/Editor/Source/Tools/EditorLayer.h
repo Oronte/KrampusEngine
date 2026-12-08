@@ -3,6 +3,8 @@
 #include "Utilities/Debug/Logger.h"
 #include "EditorContext.h"
 #include "EditorSettings.h"
+#include "ViewportSettings.h"
+#include "ViewportInternal.h"
 #include <imgui.h>
 
 namespace Krampus
@@ -49,7 +51,6 @@ namespace Krampus
 		float						glideZoom			= 1.f;
 		FVector2					glideAnchorWorld;
 		FVector2					glideAnchorOffset;			// window pixels from the middle of the picture
-		std::optional<std::pair<FVector2, float>>	cameraBookmarks[9];	// Ctrl+1..9 / 1..9: center and zoom, for this session
 
 		bool						boxSelecting		= false;	// a drag on nothing in the Viewport: a rectangle selects what is inside
 		ImVec2						boxStart;
@@ -59,6 +60,8 @@ namespace Krampus
 		std::string					consoleCategory;				// empty: every category; else only the lines "Category: ..."
 		std::vector<int>			consoleVisible;					// indices in consoleLines that pass the filters (rebuilt each frame)
 		EditorSettings				editorSettings;		// preferences of the editor (Settings window)
+		ViewportSettings			viewportSettings;	// preferences of the Viewport (Settings window, Viewport toolbar)
+		Viewport::State				viewport;			// what the Viewport remembers between frames (hover, snapping, tools, modes)
 		bool						settingsDirty		= false;	// a setting was changed and not saved yet
 
 	public:
@@ -82,6 +85,35 @@ namespace Krampus
 	private:
 		void BuildDefaultLayout(unsigned int _dockspace);
 		void DrawViewport();
+		/// <summary>The toolbar, the picture and everything drawn over it, in the current window (docked, or immersive).</summary>
+		void DrawViewportContents();
+		/// <returns>What owns the mouse in the Viewport now (one interaction at a time).</returns>
+		Viewport::Interaction CurrentInteraction() const;
+		/// <summary>Once per frame: the mapping of the picture and the visible actors (hover, pick, rectangle, snapping use it).</summary>
+		void RefreshViewportItems(const ImVec2& _min, const ImVec2& _max);
+		/// <returns>The actors under a screen point, front first (icons, then draw order, then the last made).</returns>
+		std::vector<Actor*> ActorsUnder(const ImVec2& _screen);
+		void DrawWorldOverlays();
+		void DrawDistances();
+		void DrawMeasureTool();
+		void DrawResolutionPreview();
+		void DrawViewportContextMenu();
+		void DrawPlacementPreview(const ImVec2& _min, const ImVec2& _max);
+		/// <summary>The camera glides to frame these actors (and their children), with the margin of the Viewport settings.</summary>
+		void FocusOn(const std::vector<Actor*>& _actors, const char* _what);
+		void FrameScene();
+		void GoToBookmark(const int& _slot);
+		void SetBookmark(const int& _slot);
+		void ToggleIsolation();
+		/// <summary>Lines up the selected actors on one side of their bounds (0 left, 1 right, 2 top, 3 bottom, 4 center X, 5 center Y), or spreads them evenly (6 X, 7 Y).</summary>
+		void AlignSelection(const int& _how);
+		/// <returns>The move of the dragged selection after object snapping (and the smart guides of this frame).</returns>
+		FVector2 SnapMove(const FVector2& _move, const bool& _axisX, const bool& _axisY);
+		void DrawSnapGuides();
+		/// <returns>A world point snapped to the grid (snap on) or to whole pixels (Pixel Perfect).</returns>
+		FVector2 SnapPoint(const FVector2& _world) const;
+		/// <summary>Zoom of the editor camera kept in the Viewport settings limits (and whole factors in Pixel Perfect).</summary>
+		float ClampZoom(const float& _zoom) const;
 		void DrawGizmo(const ImVec2& _min, const ImVec2& _max);
 		void DrawViewportOverlay(const ImVec2& _min, const ImVec2& _max);
 		void PickInViewport(const ImVec2& _min, const ImVec2& _max);
@@ -94,7 +126,13 @@ namespace Krampus
 		void GlideCamera(const FVector2& _center, const float& _zoom);
 		void FocusSelection();
 		void DrawGrid(const ImVec2& _min, const ImVec2& _max);
-		void DrawViewportToolbar(const ImVec2& _min, const ImVec2& _max);
+		void DrawViewportToolbar();
+		void HandleViewportShortcuts();
+		void DrawShowMenu();
+		void DrawGridMenu();
+		void DrawBookmarksMenu();
+		/// <summary>Writes EditorSettings.cfg (editor and Viewport sections) after a change made from the Viewport toolbar or menus.</summary>
+		void SaveViewportPrefs();
 		void NudgeSelection();
 		void DrawSettingsWindow();
 		void HandleShortcuts();

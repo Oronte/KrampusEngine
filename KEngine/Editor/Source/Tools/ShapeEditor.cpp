@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "Core/ContentPath.h"
 #include "EditorTools.h"
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
@@ -243,19 +244,8 @@ namespace
 
 	std::vector<std::string> TextureFiles()
 	{
-		static const std::vector<std::string> EXTENSIONS = { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif" };
-		std::vector<std::string> _files;
-		const std::filesystem::path _root = CONTENT_DIRECTORY / "Textures";
-		std::error_code _error;
-		for (const auto& _entry : std::filesystem::recursive_directory_iterator(_root, _error))
-		{
-			if (!_entry.is_regular_file()) continue;
-			std::string _extension = _entry.path().extension().string();
-			std::transform(_extension.begin(), _extension.end(), _extension.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-			if (std::find(EXTENSIONS.begin(), EXTENSIONS.end(), _extension) == EXTENSIONS.end()) continue;
-			_files.push_back(std::filesystem::relative(_entry.path(), _root, _error).generic_string());
-		}
-		std::sort(_files.begin(), _files.end());
+		std::vector<std::string> _files = ContentPath::List("Textures", { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif" });
+		std::erase_if(_files, [](const std::string& _file) { return _file.starts_with("_"); });	// the game's pictures only
 		return _files;
 	}
 
@@ -462,7 +452,7 @@ namespace
 		{
 			Polygon2D _traced;
 			std::string _error;
-			if (TracePicture(CONTENT_DIRECTORY / "Textures" / state.trace, state.traceAlpha, state.traceDetail, state.traceScale, _traced, _error))
+			if (TracePicture(ContentPath::Resolve("Textures", state.trace), state.traceAlpha, state.traceDetail, state.traceScale, _traced, _error))
 			{
 				PushUndo();
 				state.edit = _traced;
@@ -511,7 +501,7 @@ namespace
 
 		// The picture to trace, centered on the pivot like a sprite.
 		if (!state.trace.empty())
-			if (sf::Texture* _texture = ThumbnailOf(CONTENT_DIRECTORY / "Textures" / state.trace))
+			if (sf::Texture* _texture = ThumbnailOf(ContentPath::Resolve("Textures", state.trace)))
 			{
 				const FVector2 _half(_texture->getSize().x * 0.5f * state.traceScale, _texture->getSize().y * 0.5f * state.traceScale);
 				_draw->AddImage(TextureId(*_texture), _toScreen(FVector2(-_half.x, -_half.y)), _toScreen(_half), ImVec2(0.f, 0.f), ImVec2(1.f, 1.f),

@@ -1,8 +1,8 @@
 #include "FontManager.h"
+#include "Core/ContentPath.h"
 
 Krampus::FontManager::FontManager()
 {
-	if (!AssetPack::IsMounted()) std::filesystem::create_directories(fontPath);
 	LoadDefaultFont();
 }
 
@@ -30,7 +30,7 @@ String Krampus::FontManager::GetExtensionNameByType(const FontExtensionType& _fo
 
 void Krampus::FontManager::LoadFont(Font& _font, const String& _fullName)
 {
-	const std::string& _finalPath = fontPath + _fullName;
+	const std::string _finalPath = ContentPath::Resolve("Fonts", _fullName).generic_string();
 
 	if (!_font.Open(_finalPath))
 	{
@@ -43,7 +43,7 @@ void Krampus::FontManager::LoadFont(Font& _font, const String& _fullName)
 
 void Krampus::FontManager::LoadFont(Font& _font, const String& _fileName, const FontExtensionType& _fontType)
 {
-	const std::string& _finalPath = fontPath + _fileName + "." + GetExtensionNameByType(_fontType);
+	const std::string _finalPath = ContentPath::Resolve("Fonts", _fileName + "." + GetExtensionNameByType(_fontType)).generic_string();
 
 	if (!_font.Open(_finalPath))
 	{

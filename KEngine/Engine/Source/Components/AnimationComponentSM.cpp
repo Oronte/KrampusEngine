@@ -2,6 +2,8 @@
 #include "Managers/TextureManager.h"
 #include "SpriteComponent.h"
 #include "Actors/Actor.h"
+#include "Graphics/Resources/AnimationAsset.h"
+#include "Core/TextAssets.h"
 #include <charconv>
 #include <sstream>
 
@@ -136,6 +138,24 @@ Krampus::AnimationComponentSM::AnimationComponentSM(Actor* _owner)
 	: Component(_owner)
 {
 	name = NAME_OF(AnimationComponentSM);
+	assetChangedHandle = TextAssets::OnChanged().AddListener([this](const std::string& _file)
+	{
+		if (!animationGraph.empty() && _file == animationGraph + AnimationGraphAsset::EXTENSION) ApplyGraph();
+		if (!animation.empty() && _file == animation + AnimationAsset::EXTENSION) ApplyClips();
+	});
+}
+
+void Krampus::AnimationComponentSM::ApplyGraph()
+{
+	AnimationGraphAsset _asset;
+	if (animationGraph.empty() || !AnimationGraphAsset::Load(animationGraph, _asset)) return;
+	graph = _asset.graph;
+	if (animation.empty() && !_asset.animation.empty())	// the graph knows its animation file
+	{
+		animation = _asset.animation;
+		ApplyClips();
+	}
+	ResetParameters();
 }
 
 Krampus::AnimationSM* Krampus::AnimationComponentSM::AddAnimation(const String& _name, const AnimationData& _data)
@@ -319,6 +339,10 @@ void Krampus::AnimationComponentSM::ApplyClips()
 			_animation->RemoveLinksTo(_found->second.get());
 	}
 
-	ApplyAnimationClips(clips, startAnimation, appliedClips, animations, current, [this](const String& _name, const AnimationData& _data) { AddAnimation(_name, _data); }, "AnimationComponentSM");
+	AnimationAsset _asset;
+	const bool _fromFile = !animation.empty() && AnimationAsset::Load(animation, _asset);
+	if (_fromFile) _asset.ApplyTexture(*owner->GetComponent<SpriteComponent>()->GetShapeObject());
+	const String _start = _fromFile && startAnimation.empty() ? String(_asset.startAnimation) : startAnimation;
+	ApplyAnimationClips(_fromFile ? _asset.clips : clips, _start, appliedClips, animations, current, [this](const String& _name, const AnimationData& _data) { AddAnimation(_name, _data); }, "AnimationComponentSM");
 	clipStarted = false;
 }

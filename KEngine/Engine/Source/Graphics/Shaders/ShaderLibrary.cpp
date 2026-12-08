@@ -1,5 +1,6 @@
 #include "ShaderLibrary.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 #include "Plugins/PluginManager.h"
 #include "Utilities/Debug/Logger.h"
 #include <SFML/System/Err.hpp>
@@ -125,8 +126,8 @@ namespace
 }
 
 std::filesystem::path ShaderLibrary::Folder()							{ return std::filesystem::path("Content") / "Shaders"; }
-std::filesystem::path ShaderLibrary::FragmentPath(const std::string& _name)	{ return Folder() / (_name + FRAGMENT); }
-std::filesystem::path ShaderLibrary::VertexPath(const std::string& _name)		{ return Folder() / (_name + VERTEX); }
+std::filesystem::path ShaderLibrary::FragmentPath(const std::string& _name)	{ return ContentPath::Resolve("Shaders", _name + FRAGMENT); }
+std::filesystem::path ShaderLibrary::VertexPath(const std::string& _name)		{ return FragmentPath(_name).replace_extension(VERTEX); }	// next to its fragment
 
 bool ShaderLibrary::Available()
 {
@@ -161,24 +162,9 @@ const ShaderAsset* ShaderLibrary::Get(const std::string& _name)
 
 std::vector<std::string> ShaderLibrary::List()
 {
-	std::vector<std::string> _names;
-	std::error_code _error;
-	// The game's shaders (Content/Shaders), then the engine's (KEngine/Content/Shaders), named "_internal/<name>", and the plugins'
-	// (Plugins/<Name>/Content/Shaders), named "_plugin_<Name>/<name>".
-	std::vector<ContentRoot> _roots = { { Folder(), "" } };
-	for (ContentRoot& _root : PluginManager::ExtraContentRoots("Shaders")) _roots.push_back(std::move(_root));
-	for (const auto& [_root, _prefix] : _roots)
-	{
-		if (!std::filesystem::is_directory(_root, _error)) continue;
-		for (const auto& _entry : std::filesystem::recursive_directory_iterator(_root, _error))
-		{
-			if (!_entry.is_regular_file() || _entry.path().extension() != FRAGMENT) continue;
-			std::filesystem::path _relative = std::filesystem::relative(_entry.path(), _root, _error);
-			_relative.replace_extension();
-			_names.push_back(_prefix + _relative.generic_string());
-		}
-	}
-	std::sort(_names.begin(), _names.end());
+	// Anywhere in Content, then the engine's ("_internal/<name>") and the plugins' ("_plugin_<Name>/<name>").
+	std::vector<std::string> _names = ContentPath::List("Shaders", { FRAGMENT });
+	for (std::string& _name : _names) _name = std::filesystem::path(_name).replace_extension().generic_string();
 	return _names;
 }
 

@@ -16,18 +16,20 @@
 #include "Components/GameplayTagComponent.h"
 #include <imgui.h>
 #include "InspectorInternal.h"
+#include "EditorAssets.h"
 
 using namespace Krampus;
 using namespace Krampus::InspectorInternal;
 
 namespace Krampus::InspectorInternal
 {
+	bool g_recordEdits = true;
 	bool g_propertyEdited = false;	// set by DrawProperty, read by DrawObjectProperties
 	EditorContext* g_historyContext = nullptr;	// set while the Inspector draws: its edits can be undone (the Settings page edits no scene object)
 
 	void RecordEdit(const std::string& _label, const std::string& _key)
 	{
-		if (g_historyContext) g_historyContext->history.Record(*g_historyContext, _label, _key);
+		if (g_historyContext && g_recordEdits) g_historyContext->history.Record(*g_historyContext, _label, _key);
 	}
 
 	std::string KeyOf(const void* _object, const std::string& _what)
@@ -150,6 +152,25 @@ namespace Krampus::InspectorInternal
 	}
 
 	// ---- Event lists (like Unity events): which function of which object is called when something happens.
+	// The files of the Content browser a property takes when one is dropped on it (none: it takes no file).
+	std::vector<std::string> DropExtensionsOf(const PropertyInfo& _property)
+	{
+		switch (_property.type)
+		{
+		case PropertyType::Texture:			return { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tga", ".psd", ".hdr", ".pic", ".pnm" };
+		case PropertyType::Font:			return { ".ttf", ".otf" };
+		case PropertyType::Sound:			return { ".wav", ".mp3" };
+		case PropertyType::Scene:			return { ".ka7" };
+		case PropertyType::Shape:			return { ".kshape" };
+		case PropertyType::Curve:
+		case PropertyType::CurveVector:
+		case PropertyType::CurveColor:		return { ".kcurve" };
+		case PropertyType::InputContexts:	return { ".kinputcontext" };
+		case PropertyType::Asset:			return _property.flagNames.empty() ? std::vector<std::string>() : std::vector<std::string>{ _property.flagNames[0] };
+		default:							return { };
+		}
+	}
+
 	void DrawProperty(const PropertyInfo& _property, IGameObject& _object)
 	{
 		PropertyValue _value = _property.get(&_object);
@@ -250,6 +271,10 @@ namespace Krampus::InspectorInternal
 		case PropertyType::InputContexts:
 			_changed = InputEditor::DrawContextsPicker(_property.name.c_str(), std::get<std::string>(_value));
 			break;
+		case PropertyType::Asset:
+			if (g_historyContext && !_property.flagNames.empty())
+				_changed = DrawFilePicker(*g_historyContext, _property.name.c_str(), std::get<std::string>(_value), _property.flagNames[0].c_str(), _property.flagNames.size() > 1 ? _property.flagNames[1].c_str() : "(none)");
+			break;
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:
 			_changed = DrawReferencePicker(_property, _object, std::get<std::string>(_value));
@@ -281,6 +306,16 @@ namespace Krampus::InspectorInternal
 		}
 		ImGui::EndDisabled();
 		ImGui::EndGroup();
+
+		// A file of the Content browser dropped on a property of its kind.
+		if (const std::vector<std::string> _extensions = DropExtensionsOf(_property); !_extensions.empty() && !_property.readOnly)
+			if (std::string _dropped; AcceptAssetDrop(_dropped, _extensions))
+			{
+				std::string& _text = std::get<std::string>(_value);
+				if (_property.type == PropertyType::InputContexts) _text = _text.empty() ? _dropped : _text + ", " + _dropped;	// a list: added
+				else _text = _dropped;
+				_changed = true;
+			}
 
 		// Over the first line only: an open event list or tag list must not be covered by it while it is edited.
 		if (!_property.tooltip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)

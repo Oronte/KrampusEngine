@@ -8,6 +8,7 @@
 #include "Components/CameraComponent.h"
 #include "UI/Widgets/Widget.h"
 #include "Shortcuts.h"
+#include "EditorAssets.h"
 #include "EditorTheme.h"
 #include "Actors/Actor.h"
 #include <imgui.h>
@@ -486,7 +487,11 @@ void Krampus::DrawHierarchyPanel(EditorContext& _context)
 					_widgetOps.dragged = *static_cast<Widget**>(_widgetPayload->Data);
 					_widgetOps.dropTarget = nullptr;
 				}
+				// A file of the Content browser: an actor made from it, where the Viewport looks.
+				std::filesystem::path _asset;
+				if (const ImGuiPayload* _assetPayload = ImGui::AcceptDragDropPayload(DRAG_ASSET)) _asset = static_cast<const char*>(_assetPayload->Data);
 				ImGui::EndDragDropTarget();
+				if (!_asset.empty() && !_context.playing) SpawnFromAsset(_context, _asset, _context.cameraCenter);
 			}
 
 			// Widget dropped on a widget (attach) or on the empty area (detach).

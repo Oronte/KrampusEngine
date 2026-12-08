@@ -1,5 +1,7 @@
 #include "ShaderMaterial.h"
 #include "Managers/TextureManager.h"
+#include "Core/ObjectAsset.h"
+#include "Core/TextAssets.h"
 #include <SFML/Graphics/Glsl.hpp>
 #include <sstream>
 
@@ -32,6 +34,21 @@ std::string ShaderMaterial::ValueOf(const ShaderParam& _param) const
 
 bool ShaderMaterial::Apply(sf::RenderStates& _states, const sf::Texture* _texture, const sf::Vector2f& _resolution) const
 {
+	if (!file.empty())
+	{
+		if (fromFileName != file || fromFileVersion != TextAssets::Version())
+		{
+			fromFileName = file;
+			fromFileVersion = TextAssets::Version();
+			fromFile = std::make_shared<ShaderMaterial>();
+			if (const std::string* _text = TextAssets::Read(file, ObjectAsset::MATERIAL))
+			{
+				fromFile->shader = ObjectAsset::ValueOf(*_text, "shader");
+				fromFile->DecodeValues(ObjectAsset::ValueOf(*_text, "shaderParams"));
+			}
+		}
+		return fromFile->Apply(_states, _texture, _resolution);
+	}
 	if (shader.empty() || !ShaderLibrary::Available()) return false;
 	const ShaderAsset* _asset = ShaderLibrary::Get(shader);
 	if (!_asset || !_asset->IsReady()) return false;

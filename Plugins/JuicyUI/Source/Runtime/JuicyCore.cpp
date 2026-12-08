@@ -2,6 +2,7 @@
 
 #include "Core/Engine.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 #include "GameFramework/Level.h"
 #include "Managers/AudioManager.h"
 #include "Managers/InputManager.h"
@@ -207,7 +208,7 @@ namespace Krampus::Juicy
 			const String _ext = _hasExtension ? _file.substr(_file.size() - 4) : ".mp3";
 			const String _name = _hasExtension ? _file.substr(0, _file.size() - 4) : _file;
 			const Bool _wav = _ext == ".wav" || _ext == ".WAV";
-			valid = AssetPack::Exists(CONTENT_PATH + "Audio/" + _name + (_wav ? ".wav" : ".mp3"));
+			valid = AssetPack::Exists(ContentPath::Resolve("Audio", _name + (_wav ? ".wav" : ".mp3")));
 			if (valid) sound = M_AUDIO.CreateSound(_name, _wav ? AudioExtensionType::WAV : AudioExtensionType::MP3);
 			else LOG_WARNING("JuicyUI: sound file not found: " + _file);
 		}

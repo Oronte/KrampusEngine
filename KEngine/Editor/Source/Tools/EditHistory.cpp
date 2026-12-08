@@ -106,6 +106,17 @@ void EditHistory::Record(EditorContext& _context, const std::string& _label, con
 	LOG(VerbosityType::Verbose, "History: step '" + _label + "' (" + std::to_string(undoStack.size()) + " in the undo list)");
 }
 
+void EditHistory::DropLast(EditorContext& _context, const std::string& _label)
+{
+	if (pending || undoStack.empty() || undoStack.back().label != _label) return;
+	std::error_code _error;
+	std::filesystem::remove(undoStack.back().file, _error);
+	undoStack.pop_back();
+	--_context.sceneChanges;
+	lastKey.clear();
+	LOG(VerbosityType::Verbose, "History: step '" + _label + "' given up");
+}
+
 void EditHistory::Restore(EditorContext& _context, const Entry& _entry)
 {
 	Level* _level = _context.GetLevel();

@@ -22,7 +22,6 @@ namespace Krampus
 	/// </summary>
 	class AudioManager : public Singleton<AudioManager>
 	{
-		String															audioPath	= CONTENT_PATH + "Audio/";
 		std::unordered_map<String, std::shared_ptr<sf::SoundBuffer>>	cache;
 
 	public:

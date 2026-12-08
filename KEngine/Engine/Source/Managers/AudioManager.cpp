@@ -1,9 +1,9 @@
 #include "AudioManager.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 
 Krampus::AudioManager::AudioManager()
 {
-	if (!AssetPack::IsMounted()) std::filesystem::create_directories(audioPath);	// a packed game has no Content folder
 }
 
 std::string Krampus::AudioManager::GetExtensionNameByType(const AudioExtensionType& _type) const
@@ -34,14 +34,14 @@ std::shared_ptr<sf::SoundBuffer> Krampus::AudioManager::LoadOrGetSoundBuffer(con
 
 Krampus::Sound Krampus::AudioManager::CreateSound(const String& _fileName, const AudioExtensionType& _type)
 {
-	return Sound(LoadOrGetSoundBuffer(audioPath + _fileName + GetExtensionNameByType(_type)));
+	return Sound(LoadOrGetSoundBuffer(ContentPath::Resolve("Audio", _fileName + GetExtensionNameByType(_type)).generic_string()));
 }
 
 Krampus::Music Krampus::AudioManager::CreateMusic(const String& _fileName, const AudioExtensionType& _type)
 {
 	LOG(VerbosityType::Log, "Audio: opening music " + _fileName);
 	Music _music;
-	if (!_music.Open(audioPath + _fileName + GetExtensionNameByType(_type)))
+	if (!_music.Open(ContentPath::Resolve("Audio", _fileName + GetExtensionNameByType(_type)).generic_string()))
 		LOG_ERROR("Cannot load music: " + _fileName);
 	return _music;
 }

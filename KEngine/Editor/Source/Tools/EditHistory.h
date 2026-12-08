@@ -56,6 +56,9 @@ namespace Krampus
 		void Record(EditorContext& _context, const std::string& _label, const std::string& _key = "");
 
 		/// <summary>Goes back _steps changes at once (the History window), or forward for Redo.</summary>
+		/// <summary>Forgets the last step if it has this label: the change it was recorded for was given up (Escape during a drag).</summary>
+		void DropLast(EditorContext& _context, const std::string& _label);
+
 		bool Undo(EditorContext& _context, const int& _steps = 1);
 		bool Redo(EditorContext& _context, const int& _steps = 1);
 

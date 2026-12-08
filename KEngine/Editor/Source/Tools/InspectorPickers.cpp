@@ -3,6 +3,7 @@
 #include "EditorWidgets.h"
 #include "EditorThumbnails.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 #include "Plugins/PluginManager.h"
 #include "Reflection/Reflection.h"
 #include "Graphics/Resources/Animation.h"
@@ -58,20 +59,10 @@ namespace Krampus::InspectorInternal
 		std::vector<std::string>& _list = _lists[static_cast<int>(_kind)];
 		if (!_refresh) return _list;
 
-		_list.clear();
-		// The game's files (Content/<Folder>), then the engine's (KEngine/Content/<Folder>), named "_internal/<file>", and the
-		// plugins' (Plugins/<Name>/Content/<Folder>), named "_plugin_<Name>/<file>".
-		std::vector<ContentRoot> _roots = { { CONTENT_DIRECTORY / FolderOf(_kind), "" } };
-		for (ContentRoot& _root : PluginManager::ExtraContentRoots(FolderOf(_kind))) _roots.push_back(std::move(_root));
-		std::error_code _error;
-		for (const auto& [_root, _prefix] : _roots)
-			for (const auto& _entry : std::filesystem::recursive_directory_iterator(_root, _error))
-			{
-				if (!_entry.is_regular_file()) continue;
-				if (!HasAssetExtension(_kind, Lower(_entry.path().extension().string()))) continue;
-				_list.push_back(_prefix + std::filesystem::relative(_entry.path(), _root).generic_string());
-			}
-		std::sort(_list.begin(), _list.end());
+		// Anywhere in Content, then the engine's files ("_internal/<file>") and the plugins' ("_plugin_<Name>/<file>").
+		_list = _kind == AssetKind::Font ? ContentPath::List(FolderOf(_kind), { ".otf", ".ttf" })
+			: _kind == AssetKind::Sound ? ContentPath::List(FolderOf(_kind), { ".mp3", ".wav" })
+			: ContentPath::List(FolderOf(_kind), { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tga", ".psd", ".hdr", ".pic", ".pnm" });
 		return _list;
 	}
 
@@ -91,7 +82,7 @@ namespace Krampus::InspectorInternal
 	{
 		static char _filter[64] = "";
 		bool _changed = false;
-		const std::filesystem::path _root = CONTENT_DIRECTORY / FolderOf(_kind);
+		const auto _fileOf = [&](const std::string& _name) { return ContentPath::Resolve(FolderOf(_kind), _name); };
 
 		ImGui::PushID(_label);
 		ImGui::TextUnformatted(_label);
@@ -101,7 +92,7 @@ namespace Krampus::InspectorInternal
 		const float _frame = ImGui::GetFrameHeight();
 		if (_kind == AssetKind::Texture && !_path.empty())
 		{
-			if (sf::Texture* _texture = ThumbnailOf(_root / _path))
+			if (sf::Texture* _texture = ThumbnailOf(_fileOf(_path)))
 			{
 				const ImVec2 _min = ImGui::GetCursorScreenPos();
 				ImGui::Dummy(ImVec2(_frame, _frame));
@@ -172,7 +163,7 @@ namespace Krampus::InspectorInternal
 						const ImVec2 _iconMin(_min.x + 4.f, _min.y + 4.f);
 						const ImVec2 _iconMax(_min.x + _tile - 4.f, _min.y + _tile - 4.f);
 						_draw->AddRectFilled(_iconMin, _iconMax, IM_COL32(38, 38, 44, 255), 4.f);
-						if (sf::Texture* _texture = ThumbnailOf(_root / _file))
+						if (sf::Texture* _texture = ThumbnailOf(_fileOf(_file)))
 							DrawFitImage(_draw, _iconMin, _iconMax, *_texture);
 
 						const std::string _stem = std::filesystem::path(_file).stem().string();
@@ -185,7 +176,7 @@ namespace Krampus::InspectorInternal
 						{
 							ImGui::BeginTooltip();
 							ImGui::TextUnformatted(_file.c_str());
-							if (sf::Texture* _texture = ThumbnailOf(_root / _file))
+							if (sf::Texture* _texture = ThumbnailOf(_fileOf(_file)))
 							{
 								const sf::Vector2f _size(_texture->getSize());
 								const float _scale = std::min(1.f, 200.f / std::max(_size.x, _size.y));
@@ -220,16 +211,9 @@ namespace Krampus::InspectorInternal
 	// The scenes of Content/Scenes, as "Name" (or "Folder/Name"), for a property that holds a scene.
 	std::vector<std::string> SceneNames()
 	{
-		std::vector<std::string> _names;
-		std::error_code _error;
-		for (const auto& _entry : std::filesystem::recursive_directory_iterator(SCENES_DIRECTORY, _error))
-		{
-			if (!_entry.is_regular_file() || _entry.path().extension() != ".ka7") continue;
-			std::filesystem::path _relative = std::filesystem::relative(_entry.path(), SCENES_DIRECTORY, _error);
-			_relative.replace_extension();
-			_names.push_back(_relative.generic_string());
-		}
-		std::sort(_names.begin(), _names.end());
+		std::vector<std::string> _names = ContentPath::List("Scenes", { ".ka7" });
+		std::erase_if(_names, [](const std::string& _name) { return _name.starts_with("_"); });	// the engine's and plugins' scenes
+		for (std::string& _name : _names) _name = std::filesystem::path(_name).replace_extension().generic_string();
 		return _names;
 	}
 

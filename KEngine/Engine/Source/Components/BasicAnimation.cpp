@@ -3,6 +3,18 @@
 #include "Actors/Actor.h"
 #include "UI/Widgets/Widget.h"
 #include "UI/Widgets/WidgetComponents/ImageWidgetComponent.h"
+#include "Graphics/Resources/AnimationAsset.h"
+#include "Core/TextAssets.h"
+
+template <typename Base, typename Image>
+Krampus::BasicAnimation<Base, Image>::BasicAnimation(typename Base::OwnerType* _owner)
+	: Base(_owner)
+{
+	assetChangedHandle = TextAssets::OnChanged().AddListener([this](const std::string& _file)
+	{
+		if (!animation.empty() && _file == animation + AnimationAsset::EXTENSION) ApplyClips();
+	});
+}
 
 template <typename Base, typename Image>
 void Krampus::BasicAnimation<Base, Image>::AddAnimation(const String& _name, const AnimationData& _data)
@@ -42,9 +54,16 @@ Krampus::Animation* Krampus::BasicAnimation<Base, Image>::GetAnimation(const Str
 template <typename Base, typename Image>
 void Krampus::BasicAnimation<Base, Image>::ApplyClips()
 {
-	if (!this->owner->template GetComponent<Image>()) return;
+	Image* _image = this->owner->template GetComponent<Image>();
+	if (!_image) return;
 
-	ApplyAnimationClips(clips, startAnimation, appliedClips, animations, current, [this](const String& _name, const AnimationData& _data) { AddAnimation(_name, _data); }, this->name.c_str());
+	// An animation file replaces the clips of the component (and shows its picture).
+	AnimationAsset _asset;
+	const bool _fromFile = !animation.empty() && AnimationAsset::Load(animation, _asset);
+	if (_fromFile) _asset.ApplyTexture(*_image->GetShapeObject());
+	const String _start = _fromFile && startAnimation.empty() ? String(_asset.startAnimation) : startAnimation;
+
+	ApplyAnimationClips(_fromFile ? _asset.clips : clips, _start, appliedClips, animations, current, [this](const String& _name, const AnimationData& _data) { AddAnimation(_name, _data); }, this->name.c_str());
 	clipStarted = false;
 }
 

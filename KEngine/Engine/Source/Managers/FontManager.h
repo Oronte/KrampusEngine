@@ -13,7 +13,6 @@ namespace Krampus
 	/// </summary>
 	class FontManager : public Singleton<FontManager>
 	{
-		String	fontPath				= CONTENT_PATH + "Fonts/";
 		String	defaultFontPath			= "_internal/DefaultFont";
 		String	defaultFontExtension	= "otf";
 		Font	defaultFont;

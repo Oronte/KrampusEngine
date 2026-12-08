@@ -39,7 +39,7 @@ void EditorLayer::OnAttach()
 	MoveOldEditorFiles();	// first: everything below reads its file in Settings/Editor
 	Shortcuts::Initialize();
 	context.history.Clear();	// files of a previous session
-	EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings });
+	EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings });
 	std::filesystem::create_directories(std::filesystem::path(iniPath).parent_path());
 	ShapeAssets::CreateStarterShapes();	// a first project gets a few shapes for the "polygon" properties
 
@@ -77,6 +77,9 @@ void EditorLayer::OnDetach()
 	StopEditorPlugins(context);	// while ImGui still exists: a plugin may save its window state
 	Debug::displayScale = 1.f;
 	if (IsHotReloading()) SaveSettings();	// the settings changed and not saved yet survive a rebuild
+	SaveAnimationEditorChanges();
+	SaveAnimationGraphChanges();	// saved when the mouse is released: only a change made this very frame is left
+	SaveObjectAssetChanges();
 	if (IsHotReloading()) SaveShapeEditorChanges();
 	if (IsHotReloading()) SaveCurveEditorChanges();
 	if (IsHotReloading()) SaveInputMappingChanges();
@@ -203,6 +206,7 @@ void EditorLayer::OnRender(Window& _window)
 	DrawContentPanel(context);
 	DrawAnimationEditor(context);
 	DrawAnimationGraph(context);
+	DrawObjectAssetEditors(context);
 	DrawShaderEditor(context);
 	DrawNetworkWindow(context);
 	DrawGameplayTagsWindow(context);
@@ -299,6 +303,6 @@ void EditorLayer::HandleShortcuts()
 	NavigationSystem::showNavigation = editorSettings.showNavigation;
 	appliedNavigation = editorSettings.showNavigation;
 
-	if (viewportHovered && Shortcuts::Pressed("Delete Selection"))
+	if (viewportHovered && !viewport.measureTool && Shortcuts::Pressed("Delete Selection"))
 		DeleteSelection(context);
 }

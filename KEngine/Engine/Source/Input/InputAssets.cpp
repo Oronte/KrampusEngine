@@ -1,5 +1,6 @@
 #include "InputAssets.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 #include <set>
 
 using namespace Krampus;
@@ -105,23 +106,15 @@ namespace
 	std::vector<std::string> List(const char* _extension)
 	{
 		// shortcut: lists the disk only (the editor); a packaged game names its contexts instead of listing them.
-		std::vector<std::string> _names;
-		std::error_code _error;
-		for (const std::filesystem::directory_entry& _entry : std::filesystem::recursive_directory_iterator(InputAssets::Folder(), _error))
-		{
-			if (!_entry.is_regular_file() || _entry.path().extension() != _extension) continue;
-			std::filesystem::path _relative = std::filesystem::relative(_entry.path(), InputAssets::Folder(), _error);
-			_relative.replace_extension();
-			_names.push_back(_relative.generic_string());
-		}
-		std::sort(_names.begin(), _names.end());
+		std::vector<std::string> _names = ContentPath::List("Input", { _extension });
+		for (std::string& _name : _names) _name = std::filesystem::path(_name).replace_extension().generic_string();
 		return _names;
 	}
 }
 
 std::filesystem::path InputAssets::Folder() { return std::filesystem::path(CONTENT_PATH) / "Input"; }
-std::filesystem::path InputAssets::ActionPath(const std::string& _name) { return Folder() / (_name + ACTION_EXTENSION); }
-std::filesystem::path InputAssets::ContextPath(const std::string& _name) { return Folder() / (_name + CONTEXT_EXTENSION); }
+std::filesystem::path InputAssets::ActionPath(const std::string& _name) { return ContentPath::Resolve("Input", _name + ACTION_EXTENSION); }
+std::filesystem::path InputAssets::ContextPath(const std::string& _name) { return ContentPath::Resolve("Input", _name + CONTEXT_EXTENSION); }
 
 std::shared_ptr<const InputAction> InputAssets::GetAction(const std::string& _name) { return Load(Actions(), _name, ActionPath(_name), "action"); }
 std::shared_ptr<const InputContext> InputAssets::GetContext(const std::string& _name) { return Load(Contexts(), _name, ContextPath(_name), "context"); }

@@ -1,5 +1,6 @@
 #include "Engine.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 #include "Plugins/PluginManager.h"
 #include "Managers/InputManager.h"
 #include "Network/NetworkManager.h"
@@ -49,7 +50,7 @@ Engine::Engine(sf::RenderWindow* _hostWindow)
 			const std::string _file = _ship.icon.empty() ? std::string(ShipSettings::DEFAULT_ICON) : _ship.icon;
 			std::vector<std::uint8_t> _bytes;
 			sf::Image _picture;
-			if (AssetPack::ReadAll(CONTENT_PATH + "Textures/" + _file, _bytes) && _picture.loadFromMemory(_bytes.data(), _bytes.size()))
+			if (AssetPack::ReadAll(ContentPath::Resolve("Textures", _file), _bytes) && _picture.loadFromMemory(_bytes.data(), _bytes.size()))
 			{
 				constexpr unsigned SIZE = 64;
 				const sf::Vector2u _from = _picture.getSize();

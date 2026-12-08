@@ -18,6 +18,9 @@ namespace Krampus
 		/// <returns>False if the file could not be written.</returns>
 		static bool Save(Level& _level, const std::filesystem::path& _path, const bool& _quiet = false);
 
+		/// <summary>Writes a scene with nothing in it (Content browser > Create > Scene).</summary>
+		static bool CreateEmpty(const std::filesystem::path& _path);
+
 		/// <summary>
 		/// Spawns the actors stored in the file into the level.
 		/// </summary>
@@ -25,7 +28,8 @@ namespace Krampus
 		static bool Load(Level& _level, const std::filesystem::path& _path);
 
 		/// <summary>
-		/// Turns "MainMenu" into Content/Scenes/MainMenu.ka7. A name with a folder or an extension is kept as it is.
+		/// Turns "MainMenu" into Content/Scenes/MainMenu.ka7 (or Content/MainMenu.ka7: see ContentPath), "Levels/Forest" into Content/Levels/Forest.ka7.
+		/// A path that starts with Content is kept as it is.
 		/// </summary>
 		static std::filesystem::path Resolve(const std::string& _nameOrPath);
 

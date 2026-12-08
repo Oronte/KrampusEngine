@@ -1,11 +1,11 @@
 #include "TextureManager.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 
 using namespace Krampus;
 
 Krampus::TextureManager::TextureManager()
 {
-	if (!AssetPack::IsMounted()) std::filesystem::create_directories(texturePath);
 	LoadDefaultTexture();
 }
 
@@ -24,7 +24,7 @@ void Krampus::TextureManager::SetTextureToDefault(Texture& _texture)
 
 std::shared_ptr<sf::Texture> Krampus::TextureManager::LoadOrGetSharedTexture(const String& _path, const IRect& _rect)
 {
-	const std::string _finalPath = texturePath + _path;
+	const std::string _finalPath = ContentPath::Resolve("Textures", _path).generic_string();	// anywhere in Content
 
 	auto _it = cache.find(_finalPath);
 	if (_it != cache.end()) return _it->second;

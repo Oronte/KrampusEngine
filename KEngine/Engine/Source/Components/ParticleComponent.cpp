@@ -6,6 +6,8 @@
 #include "Managers/CameraManager.h"
 #include "Managers/TextureManager.h"
 #include "Utilities/Debug/Debug.h"
+#include "Core/ObjectAsset.h"
+#include "Core/TextAssets.h"
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderStates.hpp>
 #include <cmath>
@@ -45,6 +47,16 @@ ParticleComponent::ParticleComponent(Actor* _owner, const ParticlePreset& _prese
 	name = NAME_OF(ParticleComponent);
 	SetZOrder(ZOrder::Particles);
 	ApplyPreset(_preset);
+	presetChangedHandle = TextAssets::OnChanged().AddListener([this](const std::string& _file)
+	{
+		if (!presetFile.empty() && _file == presetFile + ObjectAsset::PARTICLES) SetPresetFile(presetFile);
+	});
+}
+
+void ParticleComponent::SetPresetFile(const std::string& _name)
+{
+	presetFile = _name;
+	if (!presetFile.empty()) ObjectAsset::Apply(presetFile, ObjectAsset::PARTICLES, *this, { "presetFile" });
 }
 
 void ParticleComponent::Construct()

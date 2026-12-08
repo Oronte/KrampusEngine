@@ -6,6 +6,7 @@
 #include "Graphics/Shapes/ShapeAssets.h"
 #include "Curves/CurveAssets.h"
 #include "Input/InputAssets.h"
+#include "Core/ContentPath.h"
 #include "CurveEditorInternal.h"
 #include "ScriptCreator.h"
 #include "FileDrop.h"
@@ -49,44 +50,17 @@ namespace Krampus::ContentInternal
 		return _extension;
 	}
 
-	// "Enemies/Bat" for Content/Shapes/Enemies/Bat.kshape: the name the Shape Editor and the "polygon" properties use.
-	// "Content/Shaders/Builtin/Wave.frag" -> "Builtin/Wave".
-	std::string ShaderNameOf(const std::filesystem::path& _file)
+	// The name an editor and the properties use: the path from Content without extension ("Enemies/Bat" for
+	// Content/Enemies/Bat.kshape), or from the folder of the kind in the old layout ("Bat" for Content/Shapes/Bat.kshape).
+	std::string AssetNameOf(const std::filesystem::path& _file, const char* _folder)
 	{
-		std::error_code _error;
-		std::filesystem::path _relative = std::filesystem::relative(_file, CONTENT_DIRECTORY / "Shaders", _error);
-		if (_error || _relative.empty() || _relative.begin()->string() == "..") _relative = _file.filename();
-		_relative.replace_extension();
-		return _relative.generic_string();
+		return std::filesystem::path(ContentPath::NameOf(_file, _folder)).replace_extension().generic_string();
 	}
 
-	std::string ShapeNameOf(const std::filesystem::path& _file)
-	{
-		std::error_code _error;
-		std::filesystem::path _relative = std::filesystem::relative(_file, CONTENT_DIRECTORY / "Shapes", _error);
-		if (_error || _relative.empty()) _relative = _file.filename();
-		_relative.replace_extension();
-		return _relative.generic_string();
-	}
-
-	// "Enemies/JumpHeight" for Content/Curves/Enemies/JumpHeight.kcurve: the name the Curve Editor and the CurveFloat properties use.
-	std::string CurveNameOf(const std::filesystem::path& _file)
-	{
-		std::error_code _error;
-		std::filesystem::path _relative = std::filesystem::relative(_file, CONTENT_DIRECTORY / "Curves", _error);
-		if (_error || _relative.empty() || _relative.begin()->string() == "..") _relative = _file.filename();
-		_relative.replace_extension();
-		return _relative.generic_string();
-	}
-
-	std::string InputNameOf(const std::filesystem::path& _file)
-	{
-		std::error_code _error;
-		std::filesystem::path _relative = std::filesystem::relative(_file, InputAssets::Folder(), _error);
-		if (_error || _relative.empty() || _relative.begin()->string() == "..") _relative = _file.filename();
-		_relative.replace_extension();
-		return _relative.generic_string();
-	}
+	std::string ShaderNameOf(const std::filesystem::path& _file)	{ return AssetNameOf(_file, "Shaders"); }
+	std::string ShapeNameOf(const std::filesystem::path& _file)		{ return AssetNameOf(_file, "Shapes"); }
+	std::string CurveNameOf(const std::filesystem::path& _file)		{ return AssetNameOf(_file, "Curves"); }
+	std::string InputNameOf(const std::filesystem::path& _file)		{ return AssetNameOf(_file, "Input"); }
 
 	Kind KindOf(const std::filesystem::directory_entry& _entry)
 	{
@@ -104,6 +78,11 @@ namespace Krampus::ContentInternal
 		if (_extension == InputAssets::ACTION_EXTENSION)													return Kind::InputAction;
 		if (_extension == InputAssets::CONTEXT_EXTENSION)													return Kind::InputContext;
 		if (_extension == ".frag" || _extension == ".vert")													return Kind::Shader;
+		if (_extension == ".kanim")																		return Kind::Animation;
+		if (_extension == ".kanimgraph")																return Kind::AnimationGraph;
+		if (_extension == ".kparticles")																return Kind::Particles;
+		if (_extension == ".kmaterial")																	return Kind::Material;
+		if (_extension == ".kdata")																		return Kind::Data;
 		return Kind::Other;
 	}
 
@@ -122,6 +101,11 @@ namespace Krampus::ContentInternal
 		case Kind::InputAction:		return "Input Action";
 		case Kind::InputContext:	return "Input Context";
 		case Kind::Shader:	return "Shader";
+		case Kind::Animation:		return "Animation";
+		case Kind::AnimationGraph:	return "Animation Graph";
+		case Kind::Particles:		return "Particle System";
+		case Kind::Material:		return "Material";
+		case Kind::Data:			return "Data Asset";
 		default:			return "File";
 		}
 	}
@@ -220,6 +204,11 @@ namespace Krampus::ContentInternal
 		case Kind::Shader:	DrawBadge(_draw, _min, _max, IM_COL32(190, 110, 240, 255), IM_COL32(100, 50, 150, 255), "GLSL"); break;
 		case Kind::InputAction:		DrawBadge(_draw, _min, _max, IM_COL32(240, 90, 90, 255), IM_COL32(150, 40, 40, 255), "IA"); break;
 		case Kind::InputContext:	DrawBadge(_draw, _min, _max, IM_COL32(240, 170, 60, 255), IM_COL32(150, 95, 25, 255), "IMC"); break;
+		case Kind::Animation:		DrawBadge(_draw, _min, _max, IM_COL32(60, 200, 200, 255), IM_COL32(25, 110, 115, 255), "ANIM"); break;
+		case Kind::AnimationGraph:	DrawBadge(_draw, _min, _max, IM_COL32(40, 160, 220, 255), IM_COL32(20, 85, 125, 255), "GRAPH"); break;
+		case Kind::Particles:		DrawBadge(_draw, _min, _max, IM_COL32(255, 120, 200, 255), IM_COL32(150, 50, 110, 255), "FX"); break;
+		case Kind::Material:		DrawBadge(_draw, _min, _max, IM_COL32(120, 220, 120, 255), IM_COL32(50, 120, 60, 255), "MAT"); break;
+		case Kind::Data:			DrawBadge(_draw, _min, _max, IM_COL32(170, 170, 185, 255), IM_COL32(85, 85, 100, 255), "DATA"); break;
 		default:			DrawFileIcon(_draw, _min, _max, LowerExtension(_entry.path())); break;
 		}
 	}

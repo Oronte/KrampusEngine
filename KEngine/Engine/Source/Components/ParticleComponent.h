@@ -29,6 +29,8 @@ namespace Krampus
 		float									previewWait			= 0.f;		// seconds since a one-shot effect ended, in the editor
 		std::vector<StainComponent::Candidate>	stainTargets;		// the actors particles may mark this frame (reused)
 		std::uint32_t							stainRandom			= 0x2545F491u;
+		std::string								presetFile;			// a .kparticles file (name from Content), empty: none
+		ListenerHandle							presetChangedHandle;	// the preset file was saved: its values are applied again
 
 	public:
 		bool									previewInEditor		= true;		// plays in the Viewport while editing
@@ -51,6 +53,10 @@ namespace Krampus
 		/// <summary>Replaces the settings by the ones of a ready-made effect (the texture is kept).</summary>
 		void ApplyPreset(const ParticlePreset& _preset);
 		ParticlePreset GetPreset() const { return static_cast<ParticlePreset>(preset); }
+
+		/// <summary>Takes the values of a preset file (.kparticles, name from Content); "" keeps the values as they are.</summary>
+		void SetPresetFile(const std::string& _name);
+		const std::string& GetPresetFile() const { return presetFile; }
 
 		/// <summary>Starts a cycle again (with its burst).</summary>
 		void Play() { emitter.Play(); }

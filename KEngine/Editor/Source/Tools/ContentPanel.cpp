@@ -18,12 +18,59 @@
 #include <shellapi.h>
 
 #include "ContentInternal.h"
+#include "AssetReferences.h"
 
 using namespace Krampus;
 using namespace Krampus::ContentInternal;
 
 namespace
 {
+	// A file to create, asked from a right click menu: its name is typed in a small window.
+	struct CreateRequest
+	{
+		int						kind	= -1;	// index in NewAssetKinds, -1: none
+		std::filesystem::path	folder;
+		char					name[128]	= "";
+		std::string				error;
+		bool					ask		= false;	// open the window on this frame
+		bool					script	= false;	// New Script asked: the script window opens
+	};
+
+	// The items of Create: every kind of file, then a script.
+	void DrawCreateMenu(const std::filesystem::path& _folder, CreateRequest& _request)
+	{
+		if (!ImGui::BeginMenu("Create")) return;
+		const std::vector<NewAsset>& _kinds = NewAssetKinds();
+		for (int _i = 0; _i < static_cast<int>(_kinds.size()); ++_i)
+		{
+			if (ImGui::MenuItem(_kinds[_i].label))
+			{
+				_request.kind = _i;
+				_request.folder = _folder;
+				std::snprintf(_request.name, sizeof(_request.name), "%s", FreeName(_folder, _kinds[_i]).c_str());
+				_request.error.clear();
+				_request.ask = true;
+			}
+			EditorUI::Tooltip(_kinds[_i].tooltip);
+		}
+		ImGui::Separator();
+		if (ImGui::MenuItem("C++ Script...")) _request.script = true;
+		EditorUI::Tooltip("A class of the game (actor, component, widget) in Content/Scripts, compiled with the game.");
+		ImGui::EndMenu();
+	}
+
+	// After a move or a rename: the scenes and assets that name the file follow, and so does the path of the scene being edited.
+	void FollowMove(EditorContext& _context, const AssetReferences::Renames& _renames, const std::filesystem::path& _from, const std::filesystem::path& _to)
+	{
+		std::error_code _error;
+		const std::filesystem::path _inside = std::filesystem::relative(_context.scenePath, _from, _error);
+		if (!_context.scenePath.empty() && !_error && !_inside.empty() && _inside.begin()->string() != "..")
+			_context.scenePath = _inside == "." ? _to : _to / _inside;
+
+		const int _files = AssetReferences::Update(_context, _renames);
+		if (_files > 0) LOG_MSG("Content: " + std::to_string(_files) + " scene(s) or asset(s) now use the new name");
+	}
+
 	void DrawFolderTree(const std::filesystem::path& _path, std::filesystem::path& _current, const bool& _isRoot)
 	{
 		ImGuiTreeNodeFlags _flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
@@ -77,6 +124,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 	static char						_renameBuffer[128] = "";
 	static std::string				_renameError;
 	static bool						_askRename	= false;
+	static CreateRequest				_create;
 
 	// Files dropped from the Explorer (anywhere on the editor): copied into the folder shown, or into the folder tile they are dropped on.
 	FileDrop::Drop					_drop;
@@ -124,8 +172,9 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 		EditorUI::SliderFloat("##size", &_tileSize, 56.f, 160.f, "");
 		EditorUI::Tooltip("Size of the icons.");
 		ImGui::SameLine();
-		if (ImGui::Button("+ New Script"))
+		if (ImGui::Button("+ New Script") || _create.script)
 		{
+			_create.script = false;
 			_scriptError.clear();
 			RefreshClassNames();	// scripts may have been added or renamed since the last time
 			ImGui::OpenPopup("NewScript");
@@ -276,16 +325,8 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 					_selected = _entry.path();
 				if (_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 				{
-					LOG(VerbosityType::Log, "Content: open " + _entry.path().generic_string());
-					if (_kind == Kind::Folder)		_openFolder = _entry.path();
-					else if (_kind == Kind::Scene)	RequestOpenScene(_context, _entry.path());
-					else if (_kind == Kind::Script)	OpenSolution(_entry.path());
-						else if (_kind == Kind::Shape)	OpenShapeEditor(ShapeNameOf(_entry.path()));
-						else if (_kind == Kind::Curve)	OpenCurveEditor(CurveNameOf(_entry.path()));
-						else if (_kind == Kind::InputAction)	OpenInputMappingEditor(InputNameOf(_entry.path()), "");
-						else if (_kind == Kind::InputContext)	OpenInputMappingEditor("", InputNameOf(_entry.path()));
-						else if (_kind == Kind::Shader)	OpenShaderEditor(ShaderNameOf(_entry.path()));
-					else							OpenWithSystem(_entry.path());
+					if (_kind == Kind::Folder)	_openFolder = _entry.path();
+					else						OpenAsset(_context, _entry.path());
 				}
 
 				if (_visible)
@@ -322,19 +363,16 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 				{
 					if (ImGui::MenuItem(_kind == Kind::Folder ? "Open Folder" : "Open"))
 					{
-						if (_kind == Kind::Folder)		_openFolder = _entry.path();
-						else if (_kind == Kind::Scene)	RequestOpenScene(_context, _entry.path());
-						else if (_kind == Kind::Script)	OpenSolution(_entry.path());
-						else if (_kind == Kind::Shape)	OpenShapeEditor(ShapeNameOf(_entry.path()));
-						else if (_kind == Kind::Curve)	OpenCurveEditor(CurveNameOf(_entry.path()));
-						else if (_kind == Kind::InputAction)	OpenInputMappingEditor(InputNameOf(_entry.path()), "");
-						else if (_kind == Kind::InputContext)	OpenInputMappingEditor("", InputNameOf(_entry.path()));
-						else if (_kind == Kind::Shader)	OpenShaderEditor(ShaderNameOf(_entry.path()));
-						else							OpenWithSystem(_entry.path());
+						if (_kind == Kind::Folder)	_openFolder = _entry.path();
+						else						OpenAsset(_context, _entry.path());
 					}
 					if (ImGui::MenuItem("Show in Explorer")) ShowInExplorer(_entry.path());
 					if (ImGui::MenuItem("Copy Path")) ImGui::SetClipboardText(_entry.path().generic_string().c_str());
-					if (_kind == Kind::Folder) FavoriteMenuItem(_entry.path());
+					if (_kind == Kind::Folder)
+					{
+						FavoriteMenuItem(_entry.path());
+						DrawCreateMenu(_entry.path(), _create);
+					}
 					ImGui::Separator();
 					if (ImGui::MenuItem("Rename", Shortcuts::Text("Rename File").c_str(), false, CanDelete(_entry.path())))
 					{
@@ -379,8 +417,10 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 				_selected.clear();
 			if (ImGui::BeginPopupContextWindow("##folderMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
 			{
+				DrawCreateMenu(_current, _create);
 				if (ImGui::MenuItem("New Folder"))
 					_selected = NewFolderIn(_current);
+				EditorUI::Tooltip("A folder in the folder shown.");
 				if (ImGui::MenuItem("Show in Explorer")) ShowInExplorer(_current);
 				FavoriteMenuItem(_current);
 				ImGui::EndPopup();
@@ -397,9 +437,12 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 		// ---- Moves asked by a drop on a folder (tile or tree).
 		if (!g_moveSource.empty())
 		{
+			const std::filesystem::path _destination = g_moveFolder / g_moveSource.filename();
+			const AssetReferences::Renames _renames = AssetReferences::NamesOf(g_moveSource, _destination);
 			const std::string _error = MoveEntry(g_moveSource, g_moveFolder);
 			if (_error.empty())
 			{
+				if (g_moveSource.parent_path() != g_moveFolder) FollowMove(_context, _renames, g_moveSource, _destination);
 				LOG_MSG("Moved " + g_moveSource.generic_string() + " to " + g_moveFolder.generic_string());
 				_selected = g_moveFolder / g_moveSource.filename();
 				ClearThumbnails();
@@ -409,6 +452,43 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 				LOG_ERROR(_error);
 			}
 			g_moveSource.clear();
+		}
+
+		// ---- Create: the name of the new file.
+		if (_create.ask)
+		{
+			ImGui::OpenPopup("Create");
+			_create.ask = false;
+		}
+		if (ImGui::BeginPopupModal("Create", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		{
+			const NewAsset& _kind = NewAssetKinds()[std::clamp(_create.kind, 0, static_cast<int>(NewAssetKinds().size()) - 1)];
+			ImGui::Text("New %s in %s", _kind.label, PrintablePath(_create.folder).c_str());
+			if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+			const bool _enter = ImGui::InputText("##createName", _create.name, sizeof(_create.name), ImGuiInputTextFlags_EnterReturnsTrue);
+			EditorUI::Tooltip("Name of the file. Enter creates it and opens it in its editor, Escape cancels.");
+			ImGui::SameLine();
+			ImGui::TextDisabled("%s", _kind.extension);
+			if (!_create.error.empty())
+				ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), "%s", _create.error.c_str());
+
+			if (ImGui::Button("Create", ImVec2(110.f, 0.f)) || _enter)
+			{
+				std::filesystem::path _result;
+				_create.error = CreateAsset(_kind, _create.folder, _create.name, _result);
+				if (_create.error.empty())
+				{
+					_current = _create.folder;
+					_selected = _result;
+					ClearThumbnails();
+					OpenAsset(_context, _result);
+					ImGui::CloseCurrentPopup();
+				}
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Cancel", ImVec2(110.f, 0.f)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+				ImGui::CloseCurrentPopup();
+			ImGui::EndPopup();
 		}
 
 		// ---- Rename.
@@ -440,9 +520,11 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 				if (_isFile && !IsScriptFile(_renameTarget)) _newName += _renameTarget.extension().string();
 
 				std::filesystem::path _result;
+				const AssetReferences::Renames _renames = AssetReferences::NamesOf(_renameTarget, _renameTarget.parent_path() / _newName);
 				_renameError = RenameEntry(_renameTarget, _newName, _result);
 				if (_renameError.empty())
 				{
+					FollowMove(_context, _renames, _renameTarget, _result);
 					LOG_MSG("Renamed " + _renameTarget.generic_string() + " to " + _result.generic_string());
 					_selected = _result;
 					ClearThumbnails();

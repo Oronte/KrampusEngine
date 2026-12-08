@@ -118,8 +118,15 @@ namespace Krampus
 		std::vector<String>	appliedClips;	// names of the animations made from clips, so they can be replaced
 		bool				clipStarted	= false;
 		std::unordered_map<std::string, float>	values;	// parameters while playing
+		ListenerHandle		assetChangedHandle;	// the animation or graph file was saved: applied again
 
 	public:
+		/// <summary>Name of an animation file (.kanim) of Content: its clips replace the ones below. Empty: the clips below.</summary>
+		String				animation;
+
+		/// <summary>Name of an animation graph file (.kanimgraph) of Content: it replaces graph. Call ApplyGraph after changing it.</summary>
+		String				animationGraph;
+
 		/// <summary>Animations described by plain values (Inspector, Animation Editor, scenes). Call ApplyClips after changing them.</summary>
 		std::vector<AnimationClip>	clips;
 
@@ -134,6 +141,9 @@ namespace Krampus
 
 		/// <summary>(Re)creates the animations described by clips on the sprite of the owner and makes startAnimation the current one.</summary>
 		void ApplyClips();
+
+		/// <summary>Reads the graph of animationGraph (if set) into graph, and resets the parameters.</summary>
+		void ApplyGraph();
 
 		// ---- Parameters: what the transitions of the graph test. A name the graph does not have is added (with a warning).
 

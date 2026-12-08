@@ -67,9 +67,9 @@ namespace
 		ImGui::SetNextItemWidth(-FLT_MIN);
 		if (ImGui::BeginCombo("##shader", _material.shader.empty() ? "(no shader)" : _material.shader.c_str(), ImGuiComboFlags_HeightLarge))
 		{
-			if (ImGui::Selectable("(no shader)", _material.shader.empty())) { _context.history.Record(_context, "Set shader"); _material.shader.clear(); }
+			if (ImGui::Selectable("(no shader)", _material.shader.empty())) { if (g_recordEdits) _context.history.Record(_context, "Set shader"); _material.shader.clear(); }
 			for (const std::string& _name : ShaderLibrary::List())
-				if (ImGui::Selectable(_name.c_str(), _name == _material.shader)) { _context.history.Record(_context, "Set shader"); _material.shader = _name; }
+				if (ImGui::Selectable(_name.c_str(), _name == _material.shader)) { if (g_recordEdits) _context.history.Record(_context, "Set shader"); _material.shader = _name; }
 			ImGui::EndCombo();
 		}
 		EditorUI::Tooltip("The shader that draws this component (Content/Shaders). Its parameters are listed below.");
@@ -87,7 +87,7 @@ namespace
 			std::string _value = _material.ValueOf(_param);
 			if (DrawShaderParam(_param, _value))
 			{
-				_context.history.Record(_context, "Edit material", "material." + std::to_string(reinterpret_cast<std::uintptr_t>(&_shaded)) + "." + _param.name);
+				if (g_recordEdits) _context.history.Record(_context, "Edit material", "material." + std::to_string(reinterpret_cast<std::uintptr_t>(&_shaded)) + "." + _param.name);
 				_material.values[_param.name] = _value;
 			}
 		}
@@ -95,7 +95,7 @@ namespace
 		if (ImGui::Button("Open in Shader Editor", ImVec2(_half, 0.f))) OpenShaderEditor(_material.shader);
 		ImGui::SameLine();
 		ImGui::BeginDisabled(_material.values.empty());
-		if (ImGui::Button("Default values", ImVec2(-1.f, 0.f))) { _context.history.Record(_context, "Reset material"); _material.values.clear(); }
+		if (ImGui::Button("Default values", ImVec2(-1.f, 0.f))) { if (g_recordEdits) _context.history.Record(_context, "Reset material"); _material.values.clear(); }
 		ImGui::EndDisabled();
 	}
 
@@ -351,4 +351,15 @@ void Krampus::DrawInspectorPanel(EditorContext& _context)
 	}
 	ImGui::End();
 	g_historyContext = nullptr;
+}
+
+void Krampus::DrawAssetObject(EditorContext& _context, IGameObject& _object, const bool _materialOnly)
+{
+	EditorContext* _previous = g_historyContext;
+	g_historyContext = &_context;	// for the pickers (Edit buttons, levels); nothing is recorded in the scene history
+	g_recordEdits = false;
+	if (!_materialOnly) DrawProperties(_object);
+	if (IShaded* _shaded = dynamic_cast<IShaded*>(&_object)) DrawMaterial(_context, *_shaded);
+	g_recordEdits = true;
+	g_historyContext = _previous;
 }

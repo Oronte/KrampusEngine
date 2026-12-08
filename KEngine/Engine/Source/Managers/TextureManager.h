@@ -12,7 +12,6 @@ namespace Krampus
 	/// </summary>
 	class TextureManager : public Singleton<TextureManager>
 	{
-		String		texturePath					= CONTENT_PATH + "Textures/";
 		String		defaultTexturePath			= "_internal/Default";
 		String		defaultTextureExtension		= "png";
 		Texture		defaultTexture;

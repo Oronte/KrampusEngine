@@ -1,4 +1,5 @@
 #include "EditorContext.h"
+#include "Core/ContentPath.h"
 #include "EditorTools.h"
 #include "EditorWidgets.h"
 #include "EditorTheme.h"
@@ -79,10 +80,10 @@ void Krampus::DrawSpriteEditor(EditorContext& _context)
 	}
 	const std::string _texture = _shape->GetTexturePath() + "." + ExtensionOf(_shape->GetTextureType());
 	const sf::Image* _image = SpriteTools::ImageOf(_texture);
-	const sf::Texture* _picture = ThumbnailOf(CONTENT_DIRECTORY / "Textures" / _texture);
+	const sf::Texture* _picture = ThumbnailOf(ContentPath::Resolve("Textures", _texture));
 	if (!_image || !_picture)
 	{
-		ImGui::TextColored(ImVec4(1.f, 0.6f, 0.3f, 1.f), "Could not read Content/Textures/%s", _texture.c_str());
+		ImGui::TextColored(ImVec4(1.f, 0.6f, 0.3f, 1.f), "Could not read the picture %s", _texture.c_str());
 		ImGui::End();
 		return;
 	}

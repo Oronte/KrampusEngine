@@ -29,6 +29,9 @@ namespace Krampus
 			PlayButton,		// the Play button
 			Curve,			// the curves of the Curve Editor and their previews
 			Grid,			// lines of the Viewport grid
+			Hover,			// outline of the actor under the mouse in the Viewport
+			Guide,			// smart guides, snapping marks and distances in the Viewport
+			Measure,		// measuring tool of the Viewport
 			Count
 		};
 

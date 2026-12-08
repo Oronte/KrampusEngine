@@ -1,15 +1,17 @@
 #pragma once
 #include <imgui.h>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
+#include "EditorAssets.h"
 
 // What the files ContentPanel*.cpp share (the Content browser is split in several files to stay readable).
 namespace Krampus::ContentInternal
 {
-	enum class Kind { Folder, Scene, Script, Texture, Audio, Font, Shape, Curve, Shader, InputAction, InputContext, Other };
+	enum class Kind { Folder, Scene, Script, Texture, Audio, Font, Shape, Curve, Shader, InputAction, InputContext, Animation, AnimationGraph, Particles, Material, Data, Other };
 
-	inline constexpr const char* DRAG_CONTENT = "KRAMPUS_CONTENT";
+	inline constexpr const char* DRAG_CONTENT = DRAG_ASSET;
 
 	// A move asked by a drop (tile or folder tree), done after the lists are drawn.
 	inline std::filesystem::path g_moveSource;
@@ -20,6 +22,7 @@ namespace Krampus::ContentInternal
 	void OpenWithSystem(const std::filesystem::path& _path);
 	void ShowInExplorer(const std::filesystem::path& _path);
 	std::string LowerExtension(const std::filesystem::path& _path);
+	std::string AssetNameOf(const std::filesystem::path& _file, const char* _folder);
 	std::string ShaderNameOf(const std::filesystem::path& _file);
 	std::string ShapeNameOf(const std::filesystem::path& _file);
 	std::string CurveNameOf(const std::filesystem::path& _file);
@@ -41,6 +44,23 @@ namespace Krampus::ContentInternal
 	std::string MoveEntry(const std::filesystem::path& _source, const std::filesystem::path& _folder);
 	std::string PrintablePath(const std::filesystem::path& _path);
 	std::vector<std::filesystem::path> ImportDropped(const std::vector<std::filesystem::path>& _paths, const std::filesystem::path& _folder);
+
+	bool ValidFileName(const std::string& _name);
+
+	// ContentCreate.cpp: Create > ... in the right click menu
+	struct NewAsset
+	{
+		const char*		label;
+		const char*		extension;
+		const char*		defaultName;
+		const char*		tooltip;
+		std::function<bool(const std::filesystem::path& _file, const std::string& _name)>	create;	// writes the default content
+	};
+	const std::vector<NewAsset>& NewAssetKinds();
+	/// <summary>"NewShape", else "NewShape2"...: a name no file of the folder has.</summary>
+	std::string FreeName(const std::filesystem::path& _folder, const NewAsset& _kind);
+	/// <returns>An error text, empty if the file was created (_result).</returns>
+	std::string CreateAsset(const NewAsset& _kind, const std::filesystem::path& _folder, const std::string& _fileName, std::filesystem::path& _result);
 
 	// ContentFavorites.cpp: folders pinned at the top of the folder tree
 	bool IsFavorite(const std::filesystem::path& _folder);

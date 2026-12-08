@@ -1,5 +1,6 @@
 #include "SpatialSoundComponent.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 #include "Actors/Actor.h"
 
 namespace
@@ -75,7 +76,7 @@ void Krampus::SpatialSoundComponent::SetSoundFile(const String& _fileName, const
 	const float _attenuation = sound.GetAttenuation();
 	sound.Stop();
 
-	const bool _exists = !_fileName.empty() && AssetPack::Exists(CONTENT_PATH + "Audio/" + _fileName + (_type == AudioExtensionType::WAV ? ".wav" : ".mp3"));
+	const bool _exists = !_fileName.empty() && AssetPack::Exists(ContentPath::Resolve("Audio", _fileName + (_type == AudioExtensionType::WAV ? ".wav" : ".mp3")));
 	if (!_fileName.empty() && !_exists)
 		LOG_WARNING("SpatialSoundComponent: sound file not found: " + _fileName);
 

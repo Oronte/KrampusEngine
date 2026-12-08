@@ -1,5 +1,6 @@
 #include "CurveAssets.h"
 #include "Core/AssetPack.h"
+#include "Core/ContentPath.h"
 #include <unordered_map>
 #include <set>
 
@@ -53,7 +54,7 @@ std::filesystem::path CurveAssets::Folder()
 
 std::filesystem::path CurveAssets::PathOf(const std::string& _name)
 {
-	return Folder() / (_name + EXTENSION);
+	return ContentPath::Resolve("Curves", _name + EXTENSION);
 }
 
 const CurveAsset& CurveAssets::Get(const std::string& _name)
@@ -145,16 +146,8 @@ bool CurveAssets::Rename(const std::string& _from, const std::string& _to)
 
 std::vector<std::string> CurveAssets::List()
 {
-	std::vector<std::string> _names;
-	std::error_code _error;
-	for (const std::filesystem::directory_entry& _entry : std::filesystem::recursive_directory_iterator(Folder(), _error))
-	{
-		if (!_entry.is_regular_file() || _entry.path().extension() != EXTENSION) continue;
-		std::filesystem::path _relative = std::filesystem::relative(_entry.path(), Folder(), _error);
-		_relative.replace_extension();
-		_names.push_back(_relative.generic_string());
-	}
-	std::sort(_names.begin(), _names.end());
+	std::vector<std::string> _names = ContentPath::List("Curves", { EXTENSION });
+	for (std::string& _name : _names) _name = std::filesystem::path(_name).replace_extension().generic_string();
 	return _names;
 }
 

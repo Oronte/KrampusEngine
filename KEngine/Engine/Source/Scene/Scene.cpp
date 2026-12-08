@@ -1,4 +1,5 @@
 #include "Scene.h"
+#include "Core/ContentPath.h"
 #include "Components/CameraComponent.h"
 #include "Actors/EmptyActor.h"
 #include "Actors/CameraActor.h"
@@ -334,6 +335,17 @@ bool Scene::Save(Level& _level, const std::filesystem::path& _path, const bool& 
 	return true;
 }
 
+bool Scene::CreateEmpty(const std::filesystem::path& _path)
+{
+	SaveNode _root("Scene");
+	_root.Set("version", Int(SCENE_VERSION));
+	_root.Set("actors", std::vector<SaveNodePtr>());
+	_root.Set("widgets", std::vector<SaveNodePtr>());
+	std::error_code _error;
+	if (_path.has_parent_path()) std::filesystem::create_directories(_path.parent_path(), _error);
+	return SaveManager::SaveToFile(_path, _root) == SaveResult::Success;
+}
+
 bool Scene::Load(Level& _level, const std::filesystem::path& _path)
 {
 	LOG(VerbosityType::Verbose, "Scene: reading " + _path.generic_string());
@@ -410,8 +422,11 @@ std::filesystem::path Scene::Resolve(const std::string& _nameOrPath)
 {
 	std::filesystem::path _path = _nameOrPath;
 	if (_path.extension() != EXTENSION) _path += EXTENSION;
-	if (!_path.has_parent_path()) _path = std::filesystem::path("Content/Scenes") / _path;
-	return _path;
+	// A path from the project root (Content/..., Saved/Editor/... for the reload and Play snapshots) or one that exists is kept.
+	const std::string _root = _path.empty() ? std::string() : _path.begin()->string();
+	std::error_code _error;
+	if (_path.is_absolute() || _root == "Content" || _root == "Saved" || std::filesystem::exists(_path, _error)) return _path;
+	return ContentPath::Resolve("Scenes", _path.generic_string());	// "MainMenu", "Levels/Forest": anywhere in Content
 }
 
 void Scene::Open(Engine& _engine, const std::string& _nameOrPath)

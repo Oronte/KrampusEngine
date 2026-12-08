@@ -10,6 +10,7 @@ namespace Krampus::InspectorInternal
 
 	extern bool g_propertyEdited;				// set by DrawProperty, read by DrawObjectProperties
 	extern EditorContext* g_historyContext;		// set while the Inspector draws: its edits can be undone
+	extern bool g_recordEdits;					// false while an asset window draws an object that is not in the scene
 
 	void RecordEdit(const std::string& _label, const std::string& _key = "");
 	std::string KeyOf(const void* _object, const std::string& _what);

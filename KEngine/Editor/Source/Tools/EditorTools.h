@@ -1,11 +1,16 @@
 #pragma once
 #include "EditorContext.h"
+#include "Curves/RichCurve.h"
 
 // The tool windows: Open* from menus and pickers, Draw* every frame by EditorLayer.
 namespace Krampus
 {
 	/// <summary>Opens the Animation Editor window (it edits the animation component of the selected actor or widget).</summary>
 	void OpenAnimationEditor();
+	/// <summary>Opens an animation file (.kanim, name without extension) in its own Animation Editor window, or brings it to the front.</summary>
+	void OpenAnimationFile(const std::string& _name);
+	/// <summary>Saves the animation files that have changes.</summary>
+	void SaveAnimationEditorChanges();
 	void DrawAnimationEditor(EditorContext& _context);
 
 	/// <summary>Opens the Shader Editor, on the shader _name (Content/Shaders, without extension) when it is given.</summary>
@@ -18,7 +23,15 @@ namespace Krampus
 
 	/// <summary>Opens the Animation Graph (the state machine of the selected AnimationComponentSM: transitions and their conditions).</summary>
 	void OpenAnimationGraph();
+	/// <summary>Opens a graph file (.kanimgraph, name without extension) in its own Animation Graph window, or brings it to the front.</summary>
+	void OpenAnimationGraphFile(const std::string& _name);
+	void SaveAnimationGraphChanges();
 	void DrawAnimationGraph(EditorContext& _context);
+
+	/// <summary>Opens a particle preset (.kparticles), material (.kmaterial) or data asset (.kdata) in its own window, or brings it to the front.</summary>
+	void OpenObjectAsset(const std::string& _name, const std::string& _extension);
+	void SaveObjectAssetChanges();
+	void DrawObjectAssetEditors(EditorContext& _context);
 
 	/// <summary>The search box of every command (Ctrl+K): scene, Play, Compile, tools, add or select an actor.</summary>
 	void OpenCommandPalette();
@@ -41,6 +54,11 @@ namespace Krampus
 	void DrawShapeEditor(EditorContext& _context);
 	/// <summary>Saves the shape being edited if it has changes (before a hot reload, which would lose them).</summary>
 	void SaveShapeEditorChanges();
+
+	/// <summary>The curve a new curve file starts with (a few keys to drag).</summary>
+	CurveAsset DefaultCurve(CurveType _type);
+	/// <summary>The text a new sprite shader starts with.</summary>
+	const char* DefaultShaderSource();
 
 	/// <summary>Opens the Curve Editor (the float curves of Content/Curves), on _curve when it is given.</summary>
 	void OpenCurveEditor(const std::string& _curve = "");

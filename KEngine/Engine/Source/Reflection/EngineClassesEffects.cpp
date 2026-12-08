@@ -17,6 +17,10 @@ namespace Krampus::EngineClassHelpers
 			[](ParticleComponent& _c) { return static_cast<int>(_c.GetPreset()); },
 			[](ParticleComponent& _c, const int& _v) { if (_v != static_cast<int>(_c.GetPreset())) _c.ApplyPreset(static_cast<ParticlePreset>(std::clamp(_v, 0, 8))); }, 0.f, 8.f).Tooltip("A ready-made effect. Changing a value below makes it Custom.").Type(PropertyType::Enum, { "Custom", "Fire", "Smoke", "Sparks", "Explosion", "Snow", "Rain", "Magic", "Blood" });
 
+		_info.AddAccessor<ParticleComponent, std::string>("presetFile",
+			[](ParticleComponent& _c) { return _c.GetPresetFile(); },
+			[](ParticleComponent& _c, const std::string& _v) { if (_v != _c.GetPresetFile()) _c.SetPresetFile(_v); }).Tooltip("A particle preset file (.kparticles) made in the Content browser: its values replace the ones below, and again each time it is saved.").Type(PropertyType::Asset, { ".kparticles", "(none)" });
+
 		// Emission
 		AddParticleProperty(_info, "playOnStart", &ParticleSettings::playOnStart).Tooltip("Starts emitting when the game starts.");
 		AddParticleProperty(_info, "looping", &ParticleSettings::looping).Tooltip("Starts a new cycle when one ends (off: plays one cycle).");
@@ -149,6 +153,9 @@ namespace Krampus::EngineClassHelpers
 		ClassInfo& _info = Describe("AnimationComponentSM", "Component");
 		_info.componentFactory = [](Actor* _owner) -> Component* { return _owner->AddComponent<AnimationComponentSM>(); };
 		AddAnimationProperties<AnimationComponentSM>(_info);
+		_info.AddAccessor<AnimationComponentSM, std::string>("animationGraph",
+			[](AnimationComponentSM& _c) { return std::string(_c.animationGraph); },
+			[](AnimationComponentSM& _c, const std::string& _v) { _c.animationGraph = String(_v); _c.ApplyGraph(); }).Tooltip("An animation graph file (.kanimgraph, made in the Animation Graph): its parameters and transitions are used instead of the component's own graph.").Type(PropertyType::Asset, { ".kanimgraph", "(own graph)" });
 		_info.AddAccessor<AnimationComponentSM, std::string>("graph",		// edited in the Animation Graph window
 			[](AnimationComponentSM& _c) { return AnimationGraph::Encode(_c.graph); },
 			[](AnimationComponentSM& _c, const std::string& _v) { _c.graph = AnimationGraph::Decode(_v); _c.ResetParameters(); }).Tooltip("The state machine (states, parameters, transitions), edited in Tools > Animation Graph.").VisibleIf<AnimationComponentSM>([](AnimationComponentSM&) { return false; });

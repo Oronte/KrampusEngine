@@ -15,6 +15,7 @@ namespace Krampus
 	public:
 		std::string							shader;		// name in Content/Shaders, empty: none
 		std::map<std::string, std::string>	values;		// parameter -> value as text
+		std::string							file;		// a material file (.kmaterial, name from Content): when set, its shader and values are used instead
 
 		bool HasShader() const { return !shader.empty(); }
 
@@ -36,6 +37,9 @@ namespace Krampus
 
 	private:
 		mutable std::map<std::string, std::shared_ptr<sf::Texture>>	textures;	// pictures of the sampler2D parameters
+		mutable std::shared_ptr<ShaderMaterial>						fromFile;	// the material of 'file', read again when a text asset was saved
+		mutable std::string											fromFileName;
+		mutable unsigned											fromFileVersion = 0;
 	};
 
 	/// <summary>Something drawn that can have a shader (the Inspector shows its Material section).</summary>

@@ -199,12 +199,17 @@ void main()
 		}
 		_target->display();
 		ImGui::Image(*_target, sf::Vector2f(static_cast<float>(PREVIEW_SIZE), static_cast<float>(PREVIEW_SIZE)));
-		if (!_picture) ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "No picture Content/Textures/%s", state.picture);
+		if (!_picture) ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "No picture %s in Content", state.picture);
 	}
 }
 
 namespace Krampus
 {
+	const char* DefaultShaderSource()
+	{
+		return SPRITE_TEMPLATE;
+	}
+
 	bool DrawShaderParam(const ShaderParam& _param, std::string& _value)
 	{
 		ImGui::PushID(_param.name.c_str());
@@ -385,7 +390,7 @@ namespace Krampus
 			ImGui::Checkbox("As a post-process effect", &state.fullPicture);
 			if (ImGui::IsItemHovered()) ImGui::SetTooltip("The whole picture goes through the shader, as the screen does with a PostProcessComponent");
 			ImGui::SetNextItemWidth(-FLT_MIN);
-			ImGui::InputTextWithHint("##picture", "Picture of Content/Textures", state.picture, sizeof(state.picture));
+			ImGui::InputTextWithHint("##picture", "Picture of Content (Hero.png, Characters/Hero.png)", state.picture, sizeof(state.picture));
 			EditorUI::Tooltip("The picture drawn through the shader in the preview (Content/Textures).");
 
 			ImGui::SeparatorText("Parameters (preview)");

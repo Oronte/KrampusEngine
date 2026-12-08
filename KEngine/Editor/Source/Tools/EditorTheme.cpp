@@ -51,6 +51,9 @@ namespace
 		{ "Play button",		Rgb(0x3FA35B),							Rgb(0x3FA35B), "Color of the Play button." },
 		{ "Curve",				Rgb(0x5FB3F0),							Rgb(0x5FB3F0), "The curves of the Curve Editor and their previews (Inspector, Content)." },
 		{ "Grid",				ImVec4(1.f, 1.f, 1.f, 0.07f),			ImVec4(1.f, 1.f, 1.f, 0.07f), "Lines of the Viewport grid (every 8th line is drawn twice as strong). Keep it faint: it is drawn over the scene." },
+		{ "Viewport: hover",		ImVec4(1.f, 1.f, 1.f, 0.55f),			ImVec4(1.f, 1.f, 1.f, 0.55f), "Viewport: outline of the actor under the mouse (the selection uses the accent color)." },
+		{ "Viewport: guides",	Rgb(0xF2477A),							Rgb(0xF2477A), "Viewport: smart guides, snapping marks and distances shown while moving." },
+		{ "Viewport: measure",	Rgb(0xF5C542),							Rgb(0xF5C542), "Viewport: the lines and labels of the measuring tool." },
 	} };
 
 	std::array<ImVec4, CUSTOM_COUNT> customColors;
@@ -270,7 +273,7 @@ void EditorTheme::LoadFonts(const float& _scale)
 
 		if (_font && std::filesystem::exists(_symbols, _error))
 		{
-			static const ImWchar SYMBOL_RANGES[] = { 0x2190, 0x21FF, 0x2500, 0x26FF, 0 };	// arrows, shapes, misc symbols
+			static const ImWchar SYMBOL_RANGES[] = { 0x2190, 0x21FF, 0x2500, 0x27BF, 0 };	// arrows, shapes, misc symbols, dingbats
 			ImFontConfig _merge;
 			_merge.MergeMode = true;
 			_merge.OversampleH = 2;

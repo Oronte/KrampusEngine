@@ -365,6 +365,11 @@ namespace
 
 namespace Krampus
 {
+	CurveAsset DefaultCurve(CurveType _type)
+	{
+		return NewCurve(_type);
+	}
+
 	bool CurveEditorFocused()
 	{
 		return Get().open && Get().focused;

@@ -36,13 +36,14 @@ namespace Krampus
 		// Editor only (the eye and the lock of the Hierarchy), saved in the scene. The game ignores them.
 		Bool editorHidden = false;	// not drawn while the editor camera looks, and not picked in the Viewport
 		Bool editorLocked = false;	// not picked in the Viewport (the Hierarchy still selects it)
+		Bool editorIsolatedOut = false;	// set every frame by the Isolation mode of the Viewport: hidden like editorHidden, never saved
 
 		/// <returns>True when it or a parent is hidden in the editor.</returns>
 		[[nodiscard]] Bool IsHiddenInEditor() const
 		{
 			for (const Actor* _actor = this; _actor; _actor = _actor->GetParent())
 				if (_actor->editorHidden) return true;
-			return false;
+			return editorIsolatedOut;
 		}
 
 		/// <returns>True when it or a parent is locked in the editor.</returns>

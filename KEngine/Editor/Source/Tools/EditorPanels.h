@@ -16,4 +16,7 @@ namespace Krampus
 	/// Draws the properties of an object (the Inspector widgets). Returns true if one was edited this frame.
 	/// </summary>
 	bool DrawObjectProperties(IGameObject& _object);
+
+	/// <summary>The Inspector's properties (and Material section) of an object that is not in the scene (an asset window): no scene undo.</summary>
+	void DrawAssetObject(EditorContext& _context, IGameObject& _object, bool _materialOnly = false);
 }

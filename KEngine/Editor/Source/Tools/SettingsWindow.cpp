@@ -16,7 +16,7 @@ using namespace Krampus;
 void EditorLayer::SaveSettings()
 {
 	const bool _engine = context.engine->GetSettings().Save();
-	const bool _editor = EngineSettings::SaveSections(EditorSettings::GetPath(), { &editorSettings }) && EditorTheme::Save();
+	const bool _editor = EngineSettings::SaveSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings }) && EditorTheme::Save();
 	if (_engine && _editor)
 	{
 		settingsDirty = false;
@@ -36,6 +36,7 @@ void EditorLayer::DrawSettingsWindow()
 
 	std::vector<SettingsSection*> _pages = context.engine->GetSettings().GetSections();
 	_pages.push_back(&editorSettings);
+	_pages.push_back(&viewportSettings);
 	context.settingsPage = std::clamp(context.settingsPage, 0, static_cast<int>(_pages.size()) + 2);
 
 	ImGui::SetNextWindowSize(ImVec2(760.f, 500.f), ImGuiCond_FirstUseEver);
@@ -46,7 +47,7 @@ void EditorLayer::DrawSettingsWindow()
 		{
 			for (int _i = 0; _i < static_cast<int>(_pages.size()); ++_i)
 			{
-				if (_i == static_cast<int>(_pages.size()) - 1) ImGui::Separator();	// the editor's own settings
+				if (_i == static_cast<int>(_pages.size()) - 2) ImGui::Separator();	// the editor's own settings (Editor, Viewport)
 				if (ImGui::Selectable(_pages[_i]->Title(), _i == context.settingsPage))
 					context.settingsPage = _i;
 			}
@@ -173,7 +174,7 @@ void EditorLayer::DrawSettingsWindow()
 		if (ImGui::Button("Reload from files"))
 		{
 			context.engine->GetSettings().Load();
-			EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings });
+			EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings });
 			settingsDirty = false;
 		}
 		ImGui::SameLine();

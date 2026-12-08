@@ -2,6 +2,7 @@
 #include "Component.h"
 #include "UI/Widgets/WidgetComponents/WidgetComponent.h"
 #include "Graphics/Resources/Animation.h"
+#include "Utilities/System/Event.h"
 
 namespace Krampus
 {
@@ -18,11 +19,13 @@ namespace Krampus
 		std::unordered_map<String, std::unique_ptr<Animation>>	animations;
 		std::vector<String>										appliedClips;	// names of the animations made from clips, so they can be replaced
 		bool													clipStarted	= false;
+		ListenerHandle											assetChangedHandle;	// the animation file was saved: its clips are applied again
 
 	protected:
-		explicit BasicAnimation(typename Base::OwnerType* _owner) : Base(_owner) {}
+		explicit BasicAnimation(typename Base::OwnerType* _owner);
 
 	public:
+		String						animation;		// name of an animation file (.kanim) of Content; empty: the clips below
 		std::vector<AnimationClip>	clips;
 		String						startAnimation;
 		Bool						playOnBeginPlay	= false;

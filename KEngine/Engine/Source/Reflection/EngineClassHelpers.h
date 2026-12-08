@@ -170,6 +170,9 @@ namespace Krampus::EngineClassHelpers
 		_info.AddAccessor<C, std::string>("startAnimation",		// drawn as a list of the clips by the Inspector
 			[](C& _c) { return _c.startAnimation; },
 			[](C& _c, const std::string& _v) { _c.startAnimation = String(_v); _c.ApplyClips(); }).Tooltip("The clip shown first.").VisibleIf<C>([](C&) { return false; });
+		_info.AddAccessor<C, std::string>("animation",
+			[](C& _c) { return std::string(_c.animation); },
+			[](C& _c, const std::string& _v) { _c.animation = String(_v); _c.ApplyClips(); }).Tooltip("An animation file (.kanim, made in the Animation Editor): its clips and its picture are used instead of the component's own clips. None: the component's clips.").Type(PropertyType::Asset, { ".kanim", "(own clips)" });
 		_info.AddProperty<C, Bool>("playOnBeginPlay", &C::playOnBeginPlay).Tooltip("Starts playing the start animation when the game starts.");
 	}
 
@@ -303,6 +306,9 @@ namespace Krampus::EngineClassHelpers
 		_info.AddAccessor<C, std::string>("shaderParams",
 			[](C& _c) { return _c.material.EncodeValues(); },
 			[](C& _c, const std::string& _v) { _c.material.DecodeValues(_v); }).Tooltip("Values of the shader parameters (edited in the Material section).").VisibleIf<C>([](C&) { return false; });
+		_info.AddAccessor<C, std::string>("materialFile",
+			[](C& _c) { return _c.material.file; },
+			[](C& _c, const std::string& _v) { _c.material.file = _v; }).Tooltip("A material file (.kmaterial): its shader and values replace the ones of the Material section. Drop one from the Content browser.").Type(PropertyType::Asset, { ".kmaterial", "(own material)" });
 		_info.AddFunction<C, std::string>("SetShader", [](C& _c, const std::string& _name) { _c.material.shader = _name; });
 		// "name=value" (amount=1, tint=1, 0, 0, 1): one argument only for the event lists.
 		_info.AddFunction<C, std::string>("SetShaderParam", [](C& _c, const std::string& _text)

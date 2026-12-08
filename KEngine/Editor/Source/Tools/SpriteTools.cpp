@@ -1,4 +1,5 @@
 #include "SpriteTools.h"
+#include "Core/ContentPath.h"
 #include "EditorWidgets.h"
 #include "EditorTheme.h"
 #include "Reflection/Reflection.h"
@@ -74,9 +75,9 @@ const sf::Image* SpriteTools::ImageOf(const std::string& _texture)
 	if (_found != state.images.end()) return _found->second.get();
 
 	auto _image = std::make_unique<sf::Image>();
-	if (!_image->loadFromFile(AssetPack::DiskPath(CONTENT_DIRECTORY / "Textures" / _texture).string()))	// "_internal/X": KEngine/Content
+	if (!_image->loadFromFile(AssetPack::DiskPath(ContentPath::Resolve("Textures", _texture)).string()))	// "_internal/X": KEngine/Content
 	{
-		LOG_WARNING("Sprite tools: cannot read Content/Textures/" + _texture);
+		LOG_WARNING("Sprite tools: cannot read the picture " + _texture);
 		_image.reset();
 	}
 	return (state.images[_texture] = std::move(_image)).get();
