@@ -114,7 +114,7 @@ namespace Krampus::InspectorInternal
 		if (ImGui::BeginPopup("PickAsset"))
 		{
 			ImGui::SetNextItemWidth(260.f);
-			ImGui::InputTextWithHint("##filter", "Search...", _filter, sizeof(_filter));
+			EditorUI::SearchField("##filter", "Search...", _filter, sizeof(_filter), "Shows only the entries whose name has this text.");
 			const std::string _lowerFilter = Lower(_filter);
 
 			const bool _grid = _kind == AssetKind::Texture;
@@ -271,7 +271,7 @@ namespace Krampus::InspectorInternal
 		ImGui::TextUnformatted(_label);
 
 		if (!_shape.empty() && !ShapeAssets::Exists(_shape))
-			ImGui::TextColored(ImVec4(1.f, 0.45f, 0.3f, 1.f), "No shape \"%s\" in Content/Shapes: a hexagon is used", _shape.c_str());
+			EditorUI::Status(NotifyType::Warning, "No shape \"%s\" in Content/Shapes: a hexagon is used", _shape.c_str());
 		ImGui::PopID();
 		return _changed;
 	}
@@ -355,7 +355,7 @@ namespace Krampus::InspectorInternal
 			ImGui::EndCombo();
 		}
 		if (!_exists && !_scene.empty())
-			ImGui::TextColored(ImVec4(1.f, 0.45f, 0.3f, 1.f), "No scene named \"%s\" in Content/Scenes", _scene.c_str());
+			EditorUI::Status(NotifyType::Error, "No scene named \"%s\" in Content/Scenes", _scene.c_str());
 		return _changed;
 	}
 
@@ -368,7 +368,7 @@ namespace Krampus::InspectorInternal
 		for (int _i = 0; _i < _total; ++_i)
 			if (_bits & (1 << _i)) ++_count;
 
-		if (ImGui::TreeNode(_property.name.c_str(), "%s  (%d / %d)", _property.name.c_str(), _count, _total))
+		if (ImGui::TreeNode(_property.name.c_str(), "%s  (%d / %d)", Reflection::DisplayNameOf(_property).c_str(), _count, _total))
 		{
 			if (ImGui::SmallButton("None")) { _bits = 0; _changed = true; }
 			ImGui::SameLine();

@@ -19,11 +19,29 @@ namespace Krampus
 		const EditorSettings*		settings	= nullptr;	// preferences of the editor (EditorLayer::editorSettings)
 		Actor*						selected	= nullptr;
 		Widget*						selectedWidget	= nullptr;	// a HUD widget is selected instead of an actor
+		// The pipette of a reference of the Inspector: while actorPickKey is set, a click in the Viewport gives the actor under the
+		// mouse (actorPicked, Reflection::EncodeReference) instead of selecting it. The Inspector reads it and clears both.
+		std::string					actorPickKey;
+		std::string					actorPickLabel;	// what is picked, for the banner ("Target (ActorRef)")
+		std::string					actorPicked;
 		bool						playing		= false;	// the level runs (Play) or is frozen (edit mode)
 		bool						hasSnapshot	= false;
 		bool						stepFrame	= false;	// Next Frame: the game runs one frame, then pauses again	// the scene was saved at Play and is restored at Stop
-		bool						settingsOpen	= false;	// the Settings window is shown
-		int							settingsPage	= 0;		// section shown in it
+		// The two settings windows (SettingsWindow.cpp): Project Settings (the game) and Editor Preferences (this editor only).
+		struct SettingsView
+		{
+			bool					open			= false;
+			std::string				page;						// title of the page shown (SettingsPages.h); empty: the first
+		};
+		SettingsView				projectSettings;
+		SettingsView				editorPreferences;
+		/// <summary>Opens Project Settings (_project) or Editor Preferences, on the page titled _page when it is given.</summary>
+		void OpenSettings(const bool& _project, const std::string& _page = "")
+		{
+			SettingsView& _view = _project ? projectSettings : editorPreferences;
+			_view.open = true;
+			if (!_page.empty()) _view.page = _page;
+		}
 		std::filesystem::path		scenePath;	// scene being edited, empty until it is saved once
 		EditHistory					history;	// Undo / Redo
 
@@ -37,13 +55,18 @@ namespace Krampus
 		bool						askUnsaved		= false;	// show the question for pendingScene
 		bool						askQuit			= false;	// show the question before closing
 		bool						quitAsked		= false;	// the question is on screen: closing the window again quits for good
+		bool						saveAsRequested	= false;	// the Save Scene As popup opens (Save Scene As command, or Save Scene of a scene never saved)
 
 		// The editor's own camera, used to look at the scene when it is not playing (right mouse to move, wheel to zoom).
 		// It is not an actor of the scene: it is never saved and the game does not see it.
 		bool						cameraReady	= false;	// false until it has been put at the center of the window once
 		FVector2					cameraCenter;			// world position seen at the middle of the Viewport
 		float						cameraZoom	= 1.f;		// 2 = twice as close
+		bool						resetLayoutRequested = false;	// Window > Reset Layout: the panels go back to the first-run layout
 		bool						focusRequested	= false;	// the Viewport frames the selection next frame (double click in the Hierarchy)
+		class OutlinerSettings*		outlinerSettings	= nullptr;	// columns of the World Outliner (EditorLayer::outlinerSettings)
+		std::function<void()>		savePreferences;			// writes the editor's preference files (after a change made outside the Settings window)
+		std::unordered_set<std::uint64_t>*	isolated	= nullptr;	// the ids of the Viewport's Isolation mode (EditorLayer::viewport.isolated): the Outliner isolates through it
 
 		/// <returns>The level shown in the Viewport.</returns>
 		Level* GetLevel() const;

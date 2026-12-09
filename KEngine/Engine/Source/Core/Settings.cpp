@@ -4,6 +4,8 @@
 #include "Core/Engine.h"
 #include "Network/NetworkManager.h"
 #include "Reflection/Reflection.h"
+#include "Utilities/System/AtomicFile.h"
+#include <sstream>
 #include "Managers/LevelManager.h"
 #include "Managers/WorldPhysics.h"
 #include "Managers/TimerManager.h"
@@ -101,19 +103,63 @@ namespace
 	}
 }
 
-// ---- Logger
+// ---- Defaults of every section
 
-void LoggerSettings::ResetToDefaults()
+void SettingsSection::CaptureDefaults()
 {
-	Logger::verboseLogging = false;
-	Logger::veryVerboseLogging = false;
-	Logger::canPlaySound = true;
-	Logger::canPlayMsgSound = false;
-	Logger::canPlayWarningSound = true;
-	Logger::canPlayErrorSound = true;
-	Logger::canPlayFatalSound = true;
-	Logger::canColorText = true;
+	defaults.clear();
+	const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(*this));
+	if (!_class) return;
+	for (const PropertyInfo* _property : _class->GetProperties())
+		if (_property->get && _property->set && !_property->readOnly)
+			defaults.emplace_back(_property->name, ValueToText(_property->get(this)));
 }
+
+const std::string* SettingsSection::GetDefault(const std::string& _property) const
+{
+	for (const std::pair<std::string, std::string>& _default : defaults)
+		if (_default.first == _property) return &_default.second;
+	return nullptr;
+}
+
+bool SettingsSection::IsDefault(const std::string& _property)
+{
+	const std::string* _default = GetDefault(_property);
+	const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(*this));
+	if (!_default || !_class) return true;
+	for (const PropertyInfo* _info : _class->GetProperties())
+		if (_info->name == _property) return ValueToText(_info->get(this)) == *_default;
+	return true;
+}
+
+bool SettingsSection::ResetProperty(const std::string& _property)
+{
+	const std::string* _default = GetDefault(_property);
+	const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(*this));
+	if (!_default || !_class) return false;
+	for (const PropertyInfo* _info : _class->GetProperties())
+	{
+		if (_info->name != _property) continue;
+		const std::optional<PropertyValue> _value = TextToValue(_info->type, *_default);
+		if (!_value) return false;
+		_info->set(this, *_value);
+		return true;
+	}
+	return false;
+}
+
+void SettingsSection::ResetToDefaults()
+{
+	if (!HasDefaults())
+	{
+		LOG_WARNING(std::string("Settings: ") + Title() + " has no defaults yet (read before any settings file is loaded)");
+		return;
+	}
+	for (const std::pair<std::string, std::string>& _default : defaults)
+		ResetProperty(_default.first);
+}
+
+// ---- Logger
 
 // ---- Physics
 
@@ -164,13 +210,6 @@ void PhysicsSettings::ApplyToLevel(Level& _level)
 	ApplyTo(_level.GetWorldPhysics());
 }
 
-void PhysicsSettings::ResetToDefaults()
-{
-	Engine* _engine = engine;
-	*this = PhysicsSettings();
-	engine = _engine;	// the assignment copied a null engine
-}
-
 // ---- Time
 
 void TimeSettings::Apply()
@@ -187,12 +226,6 @@ void TimeSettings::ApplyToLevel(Level& _level)
 		_level.GetTimerManager().SetMaxFrameRate(static_cast<unsigned int>(std::max(0, maxFrameRate)));
 }
 
-void TimeSettings::ResetToDefaults()
-{
-	timeScale = 1.f;
-	maxFrameRate = 60;
-}
-
 // ---- Window
 
 void WindowSettings::Apply()
@@ -200,28 +233,11 @@ void WindowSettings::Apply()
 	if (engine) engine->GetWindowRef().SetVerticalSyncEnabled(verticalSync);
 }
 
-void WindowSettings::ResetToDefaults()
-{
-	verticalSync = true;
-}
-
 // ---- Audio
 
 void AudioSettings::Apply()
 {
 	sf::Listener::setGlobalVolume(globalVolume);
-}
-
-void AudioSettings::ResetToDefaults()
-{
-	globalVolume = 100.f;
-}
-
-void ShipSettings::ResetToDefaults()
-{
-	Engine* _engine = engine;
-	*this = ShipSettings();
-	engine = _engine;
 }
 
 // ---- All of them
@@ -304,16 +320,7 @@ void EngineSettings::ApplyToLevel(Level& _level)
 
 bool EngineSettings::SaveSections(const std::filesystem::path& _path, const std::vector<SettingsSection*>& _sections)
 {
-	std::error_code _error;
-	if (_path.has_parent_path()) std::filesystem::create_directories(_path.parent_path(), _error);
-
-	std::ofstream _file(_path, std::ios::trunc);
-	if (!_file)
-	{
-		LOG_ERROR("Settings: cannot write " + _path.generic_string());
-		return false;
-	}
-
+	std::ostringstream _file;
 	_file << "# Settings of KrampusEngine. Edited in the editor (Settings menu); safe to edit by hand.\n";
 	for (SettingsSection* _section : _sections)
 	{
@@ -325,12 +332,22 @@ bool EngineSettings::SaveSections(const std::filesystem::path& _path, const std:
 			_file << _property->name << " = " << ValueToText(_property->get(_section)) << "\n";
 	}
 
+	// Written beside, then renamed over the old file: a crash while saving never leaves a half file.
+	if (!WriteFileAtomic(_path, _file.str()))
+	{
+		LOG_ERROR("Settings: cannot write " + _path.generic_string() + " (the previous file is kept)");
+		return false;
+	}
 	LOG(VerbosityType::Verbose, "Settings: saved " + _path.generic_string());
-	return _file.good();
+	return true;
 }
 
 bool EngineSettings::LoadSections(const std::filesystem::path& _path, const std::vector<SettingsSection*>& _sections)
 {
+	// The values before the first file read are the defaults (Reset buttons of the Settings window).
+	for (SettingsSection* _section : _sections)
+		if (!_section->HasDefaults()) _section->CaptureDefaults();
+
 	std::unique_ptr<std::istream> _stream = AssetPack::OpenStream(_path);	// in the exe of a packed game, else on the disk
 	if (!_stream) return false;
 	std::istream& _file = *_stream;
@@ -381,15 +398,6 @@ void InputSettings::Apply()
 	_input->SetVibrationSettings(vibration, vibrationStrength);
 }
 
-void InputSettings::ResetToDefaults()
-{
-	defaultContexts.clear();
-	localPlayers = 1;
-	useXInput = true;
-	vibration = true;
-	vibrationStrength = 1.f;
-}
-
 // ---- Network
 
 void NetworkSettings::Apply()
@@ -407,9 +415,3 @@ void NetworkSettings::Apply()
 	if (steamEnabled && !_net->IsSteamReady()) _net->InitSteam();
 }
 
-void NetworkSettings::ResetToDefaults()
-{
-	Engine* _engine = engine;
-	*this = NetworkSettings();
-	engine = _engine;
-}

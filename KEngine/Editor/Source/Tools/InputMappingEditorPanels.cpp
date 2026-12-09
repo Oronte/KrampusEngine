@@ -330,7 +330,7 @@ namespace
 		if (ImGui::BeginCombo("##pick", "Pick from the list...", ImGuiComboFlags_HeightLarge))
 		{
 			if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-			ImGui::InputTextWithHint("##filter", "Filter (Space, Pad.A...)", _filter, sizeof(_filter));
+			EditorUI::SearchField("##filter", "Filter (Space, Pad.A...)", _filter, sizeof(_filter), "Shows only the inputs whose name has this text.");
 			std::string _lower = _filter;
 			for (char& _c : _lower) _c = static_cast<char>(std::tolower(static_cast<unsigned char>(_c)));
 			for (const std::string& _name : InputSource::AllNames())

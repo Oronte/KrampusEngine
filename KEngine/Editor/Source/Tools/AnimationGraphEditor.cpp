@@ -332,7 +332,7 @@ namespace
 				EditorUI::Tooltip("The value the parameter is compared with.");
 			}
 			if (!_condition.parameter.empty() && !_parameter)
-				ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "No parameter \"%s\"", _condition.parameter.c_str());
+				EditorUI::Status(NotifyType::Warning, "No parameter \"%s\"", _condition.parameter.c_str());
 
 			ImGui::SameLine();
 			if (ImGui::SmallButton("x")) _remove = _c;
@@ -765,7 +765,7 @@ namespace
 			if (_lostCount > 0)
 			{
 				ImGui::Spacing();
-				ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "%lld transition(s) name an animation that is gone.", _lostCount);
+				EditorUI::Status(NotifyType::Warning, "%lld transition(s) name an animation that is gone.", _lostCount);
 				ImGui::BeginDisabled(_playing);
 				if (ImGui::Button("Delete them", ImVec2(-1.f, 0.f)))
 				{

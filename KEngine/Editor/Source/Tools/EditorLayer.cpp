@@ -1,4 +1,5 @@
 #include "EditorLayer.h"
+#include "OutlinerPanel.h"
 #include "EditorScene.h"
 #include "EditorBuild.h"
 #include "EditorPanels.h"
@@ -6,7 +7,9 @@
 #include "Layers/ScreenSpace.h"
 #include "EditorThumbnails.h"
 #include "Shortcuts.h"
+#include "EditorCommands.h"
 #include "EditorTheme.h"
+#include "EditorWidgets.h"
 #include "FileDrop.h"
 #include "GameplayTagWidgets.h"
 #include "EditorPlugin.h"
@@ -38,8 +41,12 @@ void EditorLayer::OnAttach()
 	LOG_MSG("Editor: starting");
 	MoveOldEditorFiles();	// first: everything below reads its file in Settings/Editor
 	Shortcuts::Initialize();
+	Commands::Initialize();
 	context.history.Clear();	// files of a previous session
-	EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings });
+	EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings, &outlinerSettings });
+	context.isolated = &viewport.isolated;
+	context.outlinerSettings = &outlinerSettings;
+	context.savePreferences = [this]() { SaveViewportPrefs(); };	// one Isolation mode: the Viewport's, also driven from the Outliner
 	std::filesystem::create_directories(std::filesystem::path(iniPath).parent_path());
 	ShapeAssets::CreateStarterShapes();	// a first project gets a few shapes for the "polygon" properties
 
@@ -78,6 +85,7 @@ void EditorLayer::OnDetach()
 	Debug::displayScale = 1.f;
 	if (IsHotReloading()) SaveSettings();	// the settings changed and not saved yet survive a rebuild
 	SaveAnimationEditorChanges();
+	Outliner::SaveViewMemory();	// open rows, search, scroll of the scene: back after the reload or next time
 	SaveAnimationGraphChanges();	// saved when the mouse is released: only a change made this very frame is left
 	SaveObjectAssetChanges();
 	if (IsHotReloading()) SaveShapeEditorChanges();
@@ -144,8 +152,9 @@ Bool EditorLayer::OnEvent(const sf::Event& _event)
 		_event.is<sf::Event::MouseMoved>() || _event.is<sf::Event::MouseWheelScrolled>())
 		return _io.WantCaptureMouse && !viewportHovered; // the game gets the mouse while it is over the Viewport picture
 
+	// Outside Play the keys stop here: the layers of the game (PauseLayer and its Escape) must not react to the editor's keys.
 	if (_event.is<sf::Event::KeyPressed>() || _event.is<sf::Event::KeyReleased>() || _event.is<sf::Event::TextEntered>())
-		return _io.WantCaptureKeyboard;
+		return _io.WantCaptureKeyboard || !context.playing;
 
 	return false;
 }
@@ -187,17 +196,18 @@ void EditorLayer::OnRender(Window& _window)
 		imguiFocus = _focus;
 	}
 	ImGui::SFML::Update(_renderWindow, clock.restart());
+	EditorUI::BeginMotionFrame(editorSettings.uiAnimations, editorSettings.uiAnimationSpeed, editorSettings.reducedMotion);
 	context.history.Update(context);	// finishes an undo that swapped the scene
 	context.SyncSelection();
 	ShaderLibrary::CheckChanges();		// a shader file changed by another program is compiled again
 	HandleShortcuts();
 
-	DrawMainMenuBar(context);
+	DrawMainMenuBar(context, [this]() { DrawViewMenu(); }, [this]() { DrawActorMenu(); });
 	UpdateSceneSafety(context, reinterpret_cast<void*>(_renderWindow.getNativeHandle()), editorSettings.autoSaveMinutes, editorSettings.reopenLastScene);	// after the menu: it may open a scene
 	DrawStatusBar(context);	// before the dock space: it takes the bottom of the window
 	DrawSettingsWindow();
 	const ImGuiID _dockspace = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
-	BuildDefaultLayout(_dockspace);
+	BuildDefaultLayout(_dockspace, std::exchange(context.resetLayoutRequested, false));
 
 	DrawViewport();
 	DrawConsole();
@@ -228,14 +238,15 @@ void EditorLayer::OnRender(Window& _window)
 	_renderWindow.setView(_gameView);
 }
 
-// First run only (no saved imgui.ini): Hierarchy left, Inspector right, Console and Content at the bottom, Viewport in the middle.
-void EditorLayer::BuildDefaultLayout(unsigned int _dockspace)
+// First run (no saved imgui.ini) or Window > Reset Layout: Hierarchy left, Inspector right, Console and Content at the bottom,
+// Viewport in the middle. A reset leaves the tool windows open, floating.
+void EditorLayer::BuildDefaultLayout(unsigned int _dockspace, const bool& _reset)
 {
-	if (layoutChecked) return;
+	if (layoutChecked && !_reset) return;
 	layoutChecked = true;
 
 	const ImGuiDockNode* _node = ImGui::DockBuilderGetNode(_dockspace);
-	if (_node && (!_node->IsLeafNode() || _node->Windows.Size > 0)) return;
+	if (!_reset && _node && (!_node->IsLeafNode() || _node->Windows.Size > 0)) return;
 
 	ImGui::DockBuilderRemoveNode(_dockspace);
 	ImGui::DockBuilderAddNode(_dockspace, ImGuiDockNodeFlags_DockSpace);
@@ -259,34 +270,7 @@ void EditorLayer::BuildDefaultLayout(unsigned int _dockspace)
 // Shortcuts that work anywhere in the editor. The others are checked where they apply (menu, Viewport, Content).
 void EditorLayer::HandleShortcuts()
 {
-	// The Curve Editor has its own undo, copy and paste while it has the focus.
-	const bool _sceneKeys = !CurveEditorFocused() && !InputMappingEditorFocused();
-	if (_sceneKeys && Shortcuts::Pressed("Undo"))
-		context.history.Undo(context);
-	if (_sceneKeys && (Shortcuts::Pressed("Redo") || Shortcuts::Pressed("Redo (second key)")))
-		context.history.Redo(context);
-
-	if (Shortcuts::Pressed("Play / Stop"))
-	{
-		if (context.playing) Stop(context);
-		else Play(context);
-	}
-	if (Shortcuts::Pressed("Pause / Resume"))
-		TogglePause(context);
-	if (Shortcuts::Pressed("Next Frame"))
-		StepFrame(context);
-	if (Shortcuts::Pressed("History"))
-		OpenHistoryWindow();
-	if (Shortcuts::Pressed("Compile") && !IsCompiling())
-		StartCompile();
-	if (Shortcuts::Pressed("Open Solution"))
-		OpenSolution();
-	if (Shortcuts::Pressed("Package Game") && !IsCompiling())
-		StartShip(context);
-
-	if (_sceneKeys && Shortcuts::Pressed("Copy")) CopySelection(context);
-	if (_sceneKeys && Shortcuts::Pressed("Paste")) PasteActors(context);
-	if (_sceneKeys && Shortcuts::Pressed("Duplicate")) DuplicateSelection(context);
+	Commands::HandleShortcuts(context);	// Undo, Play, Compile, Copy... (EditorCommands.cpp)
 
 	// Delete in the Viewport (the Hierarchy checks its own focus).
 	// Show Navigation: the P key, the Tools menu (it changes NavigationSystem::showNavigation) and the Settings window agree.

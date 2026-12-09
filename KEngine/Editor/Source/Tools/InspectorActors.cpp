@@ -18,159 +18,16 @@
 #include <algorithm>
 #include <functional>
 #include "InspectorInternal.h"
+#include "EditorIcons.h"
+#include "InspectorSearch.h"
+#include <imgui_internal.h>
+#include "Shortcuts.h"
 
 using namespace Krampus;
 using namespace Krampus::InspectorInternal;
 
 namespace
 {
-	template <typename Owner>
-	void DrawNameAndActive(Owner& _owner)
-	{
-		char _name[128];
-		std::snprintf(_name, sizeof(_name), "%s", _owner.GetName().c_str());
-		if (ImGui::InputText("Name", _name, sizeof(_name)))
-			{
-				RecordEdit("Rename", KeyOf(&_owner, "name"));
-				_owner.SetName(String(_name));
-			}
-		EditorUI::Tooltip("The name of the object. Event lists, scripts and network ids find objects by name: keep it unique.");
-
-		bool _active = _owner.IsActive();
-		if (ImGui::Checkbox("Active", &_active))
-		{
-			LOG(VerbosityType::Verbose, "Inspector: " + _owner.GetName() + (_active ? " activated" : " deactivated"));
-			{
-				RecordEdit(_active ? "Activate" : "Deactivate");
-				_owner.SetActive(_active);
-			}
-		}
-		EditorUI::Tooltip("Off: the object and its components are not updated nor drawn (it stays in the scene).");
-	}
-
-	void DrawClassProperties(IGameObject& _object)
-	{
-		if (ImGui::CollapsingHeader("Properties", ImGuiTreeNodeFlags_DefaultOpen))
-		{
-			DrawProperties(_object);
-			const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(_object));
-			if (!_class || _class->GetProperties().empty())
-				ImGui::TextDisabled("No KPROPERTY on this class");
-		}
-	}
-
-	// Material: the shader of what is drawn, and its parameters (read from the shader file: the Inspector shows what it declares).
-	void DrawMaterial(EditorContext& _context, IShaded& _shaded)
-	{
-		ShaderMaterial& _material = _shaded.material;
-		ImGui::SeparatorText("Material");
-		ImGui::SetNextItemWidth(-FLT_MIN);
-		if (ImGui::BeginCombo("##shader", _material.shader.empty() ? "(no shader)" : _material.shader.c_str(), ImGuiComboFlags_HeightLarge))
-		{
-			if (ImGui::Selectable("(no shader)", _material.shader.empty())) { if (g_recordEdits) _context.history.Record(_context, "Set shader"); _material.shader.clear(); }
-			for (const std::string& _name : ShaderLibrary::List())
-				if (ImGui::Selectable(_name.c_str(), _name == _material.shader)) { if (g_recordEdits) _context.history.Record(_context, "Set shader"); _material.shader = _name; }
-			ImGui::EndCombo();
-		}
-		EditorUI::Tooltip("The shader that draws this component (Content/Shaders). Its parameters are listed below.");
-		if (_material.shader.empty()) return;
-
-		const ShaderAsset* _asset = ShaderLibrary::Get(_material.shader);
-		if (!_asset) { ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "No file %s", ShaderLibrary::FragmentPath(_material.shader).generic_string().c_str()); return; }
-		if (!_asset->IsReady())
-		{
-			ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleError), "Does not compile (drawn without it)");
-			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", _asset->error.c_str());
-		}
-		for (const ShaderParam& _param : _asset->params)
-		{
-			std::string _value = _material.ValueOf(_param);
-			if (DrawShaderParam(_param, _value))
-			{
-				if (g_recordEdits) _context.history.Record(_context, "Edit material", "material." + std::to_string(reinterpret_cast<std::uintptr_t>(&_shaded)) + "." + _param.name);
-				_material.values[_param.name] = _value;
-			}
-		}
-		const float _half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-		if (ImGui::Button("Open in Shader Editor", ImVec2(_half, 0.f))) OpenShaderEditor(_material.shader);
-		ImGui::SameLine();
-		ImGui::BeginDisabled(_material.values.empty());
-		if (ImGui::Button("Default values", ImVec2(-1.f, 0.f))) { if (g_recordEdits) _context.history.Record(_context, "Reset material"); _material.values.clear(); }
-		ImGui::EndDisabled();
-	}
-
-	// Animation components: the list of their animations is edited in the Animation Editor; here one is picked as the starting one.
-	void DrawStartAnimation(IGameObject& _component)
-	{
-		const ClassInfo* _class = ClassRegistry::Find(_component.ClassName());
-		if (!_class) return;
-		const PropertyInfo* _list = nullptr;
-		const PropertyInfo* _start = nullptr;
-		for (const PropertyInfo* _property : _class->GetProperties())
-		{
-			if (_property->name == "animations") _list = _property;
-			else if (_property->name == "startAnimation") _start = _property;
-		}
-		if (!_list || !_start) return;
-
-		const std::vector<AnimationClip> _clips = AnimationClips::Decode(std::get<std::string>(_list->get(&_component)));
-		const std::string _current = std::get<std::string>(_start->get(&_component));
-		const std::string _shown = _clips.empty() ? "(no animation)" : (_current.empty() ? _clips.front().name + " (first)" : _current);
-
-		if (ImGui::BeginCombo("Start animation", _shown.c_str()))
-		{
-			for (const AnimationClip& _clip : _clips)
-			{
-				const std::string _name = _clip.name;
-				if (!ImGui::Selectable(_name.c_str(), _name == _current)) continue;
-				RecordEdit("Edit startAnimation", KeyOf(&_component, "startAnimation"));
-				_start->set(&_component, PropertyValue(_name));
-			}
-			ImGui::EndCombo();
-		}
-		EditorUI::Tooltip("The animation shown first (the clips are made in the Animation Editor).");
-	}
-
-	// One collapsible header per component of an actor or a widget. Right click: Remove Component.
-	// Returns the component to remove (done by the caller once the list is no longer walked).
-	template <typename C>
-	C* DrawComponents(const std::vector<std::unique_ptr<C>>& _components)
-	{
-		C* _toRemove = nullptr;
-		for (const std::unique_ptr<C>& _component : _components)
-		{
-			ImGui::PushID(_component.get());
-
-			const std::string _title = _component->GetName() + "  (" + ClassNameOf(*_component) + ")";
-			const bool _open = ImGui::CollapsingHeader(_title.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-
-			if (ImGui::BeginPopupContextItem())
-			{
-				if (ImGui::MenuItem("Remove Component"))
-					_toRemove = _component.get();
-				ImGui::EndPopup();
-			}
-
-			if (_open)
-			{
-				bool _componentActive = _component->IsActive();
-				if (ImGui::Checkbox("Active", &_componentActive))
-					_component->SetActive(_componentActive);
-				EditorUI::Tooltip("Off: this component is not updated nor drawn.");
-				DrawProperties(*_component);
-				if (ClassNameOf(*_component).starts_with("Animation")) DrawStartAnimation(*_component);
-				if (IShaded* _shaded = dynamic_cast<IShaded*>(_component.get()); _shaded && g_historyContext) DrawMaterial(*g_historyContext, *_shaded);
-				if (ClassNameOf(*_component).starts_with("Animation") && ImGui::Button("Open Animation Editor", ImVec2(-1.f, 0.f)))
-					OpenAnimationEditor();
-				if (ClassNameOf(*_component) == "AnimationComponentSM" && ImGui::Button("Open Animation Graph (transitions)", ImVec2(-1.f, 0.f)))
-					OpenAnimationGraph();
-			}
-
-			ImGui::PopID();
-		}
-		return _toRemove;
-	}
-
 	template <typename C>
 	bool HasComponentOfClass(const std::vector<std::unique_ptr<C>>& _components, const std::string& _className)
 	{
@@ -180,159 +37,421 @@ namespace
 		return false;
 	}
 
-	std::string LowerText(std::string _text)
+
+
+	// ---- The panel: a header (icon, name, active, class), the list of components, the search, the details, a status bar.
+	// One Inspector for now: its state lives here (phase 8 may give each Inspector its own).
+	struct InspectorState
 	{
-		std::transform(_text.begin(), _text.end(), _text.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-		return _text;
+		char			search[128]	= "";
+		bool			focusSearch	= false;	// Ctrl+F: the search field takes the keyboard next frame
+		bool			showAll		= true;		// the actor and every component; off: only the row picked in the list
+		std::string		focus;					// the row picked in the list: "" the actor itself, else a component class
+		std::string		scrollTo;				// a section to bring into view next frame ("#actor" or a component class)
+		PropertySearch	search_;				// what DrawProperties filters with while a search is typed
+		bool			pasteAsNew	= false;	// the self row's menu asked to add the copied component (done after the list)
+		std::vector<Actor*>	others;				// multi-selection: the other selected actors (edits go to them too)
+		std::vector<Actor*>	otherRoots;			// the same without those whose parent is selected (moved once, by the parent)
+		// Copy of a component's values (right click: Copy values), pasted on a component of the same class.
+		std::string		copiedClass;
+		std::vector<std::pair<std::string, PropertyValue>>	copiedValues;
+	} state;
+
+	IGameObject* ComponentOn(Actor& _actor, const std::string& _class)
+	{
+		for (const std::unique_ptr<Component>& _component : _actor.GetComponents())
+			if (ClassNameOf(*_component) == _class) return _component.get();
+		return nullptr;
 	}
 
-	/// <summary>
-	/// "Add Component" button + popup with a search box (focused when it opens; every word typed must be in the class name).
-	/// Arrows move the highlight, Enter adds the highlighted class. _isPresent(class) greys out a class the owner already has.
-	/// </summary>
-	/// <returns>The class to add, or null.</returns>
-	ClassInfo* DrawComponentPicker(std::vector<ClassInfo*> _classes, const std::function<bool(const ClassInfo&)>& _isPresent)
+	// The same component on every other selected actor, or empty when one of them lacks it (or only one actor is selected).
+	std::vector<IGameObject*> PeersOf(const std::string& _class)
 	{
-		static char	s_search[64] = "";
-		static int	s_cursor = 0;
+		std::vector<IGameObject*> _peers;
+		for (Actor* _other : state.others)
+			if (IGameObject* _component = ComponentOn(*_other, _class)) _peers.push_back(_component);
+		return _peers;
+	}
 
-		if (ImGui::Button("Add Component", ImVec2(-1.f, 0.f)))
+	bool OnAllOthers(const std::string& _class) { return PeersOf(_class).size() == state.others.size(); }
+
+	// Right click of a component (list row and section header): Copy / Paste values, Reset, Remove. Changes go to every selected actor.
+	template <typename C>
+	void DrawComponentMenuItems(C& _component, C*& _toRemove)
+	{
+		const std::string _class = ClassNameOf(_component);
+		const ClassInfo* _info = ClassRegistry::Find(_class);
+		std::vector<IGameObject*> _targets{ &_component };
+		if constexpr (std::is_base_of_v<Component, C>) for (IGameObject* _peer : PeersOf(_class)) _targets.push_back(_peer);
+		const std::string _all = _targets.size() > 1 ? " (" + std::to_string(_targets.size()) + " actors)" : "";
+
+		if (ImGui::MenuItem("Copy values") && _info)
 		{
-			s_search[0] = 0;
-			s_cursor = 0;
-			ImGui::OpenPopup("AddComponent");
+			state.copiedClass = _class;
+			state.copiedValues.clear();
+			for (const PropertyInfo* _property : _info->GetProperties())
+				if (!_property->readOnly) state.copiedValues.emplace_back(_property->name, _property->get(&_component));
 		}
-		EditorUI::Tooltip("Adds a component to the selection. Type to search, arrows + Enter to pick.");
-
-		ClassInfo* _chosen = nullptr;
-		ImGui::SetNextWindowSizeConstraints(ImVec2(280.f, 0.f), ImVec2(FLT_MAX, 420.f));
-		if (!ImGui::BeginPopup("AddComponent")) return nullptr;
-
-		if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-		ImGui::SetNextItemWidth(-FLT_MIN);
-		if (ImGui::InputTextWithHint("##componentsearch", "Search a component...", s_search, sizeof(s_search)))
-			s_cursor = 0;
-		EditorUI::Tooltip("Type a part of the component name (several words: all must match).");
-
-		std::sort(_classes.begin(), _classes.end(), [](const ClassInfo* _a, const ClassInfo* _b) { return LowerText(_a->name) < LowerText(_b->name); });
-		const std::string _search = LowerText(s_search);
-		std::vector<ClassInfo*> _shown;
-		for (ClassInfo* _class : _classes)
+		EditorUI::Tooltip("Keeps every value of this component, to paste them on a component of the same class (this actor or another).");
+		if (ImGui::MenuItem(("Paste values" + _all).c_str(), nullptr, false, state.copiedClass == _class && _info))
 		{
-			const std::string _name = LowerText(_class->name);
-			bool _match = true;
-			for (size_t _start = 0; _start < _search.size() && _match; )
+			RecordEdit("Paste " + _class);
+			for (IGameObject* _target : _targets)
+				for (const auto& [_name, _value] : state.copiedValues)
+					for (const PropertyInfo* _property : _info->GetProperties())
+						if (_property->name == _name) _property->set(_target, _value);
+		}
+		EditorUI::Tooltip(state.copiedClass.empty() ? "Copy the values of a component first." : state.copiedClass == _class ? "Puts the copied values here." : ("The copy is of a " + state.copiedClass + ".").c_str());
+		if (ImGui::MenuItem(("Reset to defaults" + _all).c_str()))
+		{
+			RecordEdit("Reset " + _class);
+			for (IGameObject* _target : _targets)
+				if (!ResetToDefaults(*_target)) { Notify("Reset needs edit mode (not while playing)", NotifyType::Warning); break; }
+		}
+		EditorUI::Tooltip("Back to the values of a new component of this class (references are kept). Ctrl+Z undoes it.");
+		ImGui::Separator();
+		if (ImGui::MenuItem(("Remove Component" + _all).c_str())) _toRemove = &_component;
+		EditorUI::Tooltip("Removes this component from the object (and from the other selected actors). Ctrl+Z puts it back.");
+	}
+
+	const char* IconOfClass(const std::string& _class)
+	{
+		const ClassInfo* _info = ClassRegistry::Find(_class);
+		return _info ? Icons::Find(_info->icon) : "";
+	}
+
+	// The icon of an actor or a widget: the one of its first component that has one (a camera, a light...), else an actor.
+	template <typename Owner>
+	const char* IconOfOwner(Owner& _owner)
+	{
+		for (const auto& _component : _owner.GetComponents())
+			if (const char* _icon = IconOfClass(ClassNameOf(*_component)); *_icon) return _icon;
+		return Icons::Find("Actor");
+	}
+
+	template <typename Owner>
+	void DrawHeader(EditorContext& _context, Owner& _owner, const char* _kind)
+	{
+		if (const char* _icon = IconOfOwner(_owner); *_icon)
+		{
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted(_icon);
+			ImGui::SameLine();
+		}
+		const bool _several = !state.others.empty();
+		// The name is applied on Enter or when the field is left: references and event lists find objects by name.
+		char _name[128];
+		std::snprintf(_name, sizeof(_name), "%s", _several ? (std::to_string(state.others.size() + 1) + " actors").c_str() : _owner.GetName().c_str());
+		ImGui::SetNextItemWidth(-(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x));
+		ImGui::BeginDisabled(_several);	// one name per actor: renamed one at a time
+		const bool _entered = ImGui::InputText("##name", _name, sizeof(_name), ImGuiInputTextFlags_EnterReturnsTrue);
+		ImGui::EndDisabled();
+		if (!_several && (_entered || ImGui::IsItemDeactivatedAfterEdit()) && _owner.GetName() != _name)
+		{
+			RecordEdit("Rename", KeyOf(&_owner, "name"));
+			_owner.SetName(String(_name));
+		}
+		EditorUI::Tooltip(_several ? "Several actors are selected: rename them one at a time (F2 in the World Outliner)."
+			: "The name of the object, applied with Enter or when you leave the field. Event lists, scripts and network ids find objects by name: keep it unique.");
+		ImGui::SameLine();
+		bool _active = _owner.IsActive();
+		bool _mixed = false;
+		if constexpr (std::is_base_of_v<Actor, Owner>) for (Actor* _other : state.others) _mixed |= _other->IsActive() != _active;
+		if (_mixed) ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, true);
+		const bool _toggled = ImGui::Checkbox("##active", &_active);
+		if (_mixed) ImGui::PopItemFlag();
+		if (_toggled)
+		{
+			LOG(VerbosityType::Verbose, "Inspector: " + _owner.GetName() + (_active ? " activated" : " deactivated"));
+			RecordEdit(_active ? "Activate" : "Deactivate");
+			_owner.SetActive(_active);
+			if constexpr (std::is_base_of_v<Actor, Owner>) for (Actor* _other : state.others) _other->SetActive(_active);
+		}
+		EditorUI::Tooltip(_mixed ? "Active on some of the selected actors only. A click sets it on all."
+			: "Active. Off: the object and its components are not updated nor drawn (it stays in the scene).");
+
+		bool _sameClass = true;
+		if constexpr (std::is_base_of_v<Actor, Owner>) for (Actor* _other : state.others) _sameClass &= ClassNameOf(*_other) == ClassNameOf(_owner);
+		ImGui::TextDisabled("%s  %s", _several ? "Actors" : _kind, _sameClass ? ClassNameOf(_owner).c_str() : "(several classes)");
+		EditorUI::Tooltip(_sameClass ? "The C++ class of the object." : "The selected actors are of different classes: only what they share is shown.");
+		if (_several)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("  |  edits go to all %d", static_cast<int>(state.others.size()) + 1);
+			EditorUI::Tooltip("Several actors are selected: the values shown are the last clicked one's (\"Multiple Values\" where they differ), and a change goes to all of them in one undo step.");
+		}
+	}
+
+	// The rows of the list: the actor itself, then its components. A click picks a row: shows only it, or scrolls to it (Show all).
+	template <typename Owner, typename C>
+	C* DrawComponentList(Owner& _owner, const std::vector<std::unique_ptr<C>>& _components)
+	{
+		C* _toRemove = nullptr;
+		// Several actors: only the components they all have (the others cannot be edited together).
+		std::vector<C*> _shown;
+		for (const std::unique_ptr<C>& _component : _components)
+			if (state.others.empty() || OnAllOthers(ClassNameOf(*_component))) _shown.push_back(_component.get());
+		const int _hidden = static_cast<int>(_components.size() - _shown.size());
+		ImGui::AlignTextToFramePadding();
+		if (state.others.empty()) ImGui::TextDisabled("Components (%d)", static_cast<int>(_components.size()));
+		else
+		{
+			ImGui::TextDisabled("Common components (%d)", static_cast<int>(_shown.size()));
+			if (_hidden > 0) EditorUI::Tooltip((std::to_string(_hidden) + " component(s) of the shown actor are not on every selected actor: hidden.").c_str());
+		}
+		const float _toggleWidth = ImGui::CalcTextSize("Show all").x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
+		ImGui::SameLine(ImGui::GetContentRegionMax().x - _toggleWidth);
+		ImGui::Checkbox("Show all", &state.showAll);
+		EditorUI::Tooltip("On: the actor and all its components below, a click in the list scrolls to one. Off: only the row picked in the list.");
+
+		std::vector<std::string> _ids{ "" };
+		for (C* _component : _shown) _ids.push_back(ClassNameOf(*_component));
+		const auto _pick = [](const std::string& _id) { state.focus = _id; state.scrollTo = _id.empty() ? "#actor" : _id; };
+
+		const float _rowHeight = ImGui::GetFrameHeight();
+		const int _visibleRows = std::min(static_cast<int>(_ids.size()), 7);
+		ImGui::BeginChild("##componentList", ImVec2(0.f, _visibleRows * (_rowHeight + ImGui::GetStyle().ItemSpacing.y) + ImGui::GetStyle().WindowPadding.y * 2.f), ImGuiChildFlags_Borders);
+		if (ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput)
+		{
+			const auto _at = std::find(_ids.begin(), _ids.end(), state.focus);
+			const int _index = _at == _ids.end() ? 0 : static_cast<int>(_at - _ids.begin());
+			if (Shortcuts::Pressed("Inspector: Previous Component", true) && _index > 0) _pick(_ids[_index - 1]);
+			if (Shortcuts::Pressed("Inspector: Next Component", true) && _index + 1 < static_cast<int>(_ids.size())) _pick(_ids[_index + 1]);
+		}
+
+		for (size_t _i = 0; _i < _ids.size(); ++_i)
+		{
+			C* _component = _i == 0 ? nullptr : _shown[_i - 1];
+			const std::string& _id = _ids[_i];
+			ImGui::PushID(_i == 0 ? "#actor" : _id.c_str());
+			const ImVec2 _start = ImGui::GetCursorPos();
+			if (ImGui::Selectable("##row", state.focus == _id, ImGuiSelectableFlags_AllowOverlap, ImVec2(0.f, _rowHeight))) _pick(_id);
+			if (_component && ImGui::BeginPopupContextItem("##rowMenu"))
 			{
-				const size_t _space = _search.find(' ', _start);
-				const std::string _word = _search.substr(_start, _space == std::string::npos ? std::string::npos : _space - _start);
-				if (!_word.empty() && _name.find(_word) == std::string::npos) _match = false;
-				_start = _space == std::string::npos ? _search.size() : _space + 1;
+				if (ImGui::MenuItem("Show only this")) { state.showAll = false; _pick(_id); }
+				EditorUI::Tooltip("Turns Show all off and shows this component alone.");
+				ImGui::Separator();
+				DrawComponentMenuItems(*_component, _toRemove);
+				ImGui::EndPopup();
 			}
-			if (_match) _shown.push_back(_class);
-		}
+			if (!_component && ImGui::BeginPopupContextItem("##selfMenu"))
+			{
+				// A copied component this actor lacks: added with the copied values.
+				const bool _canPaste = !state.copiedClass.empty() && !HasComponentOfClass(_components, state.copiedClass);
+				if (ImGui::MenuItem(("Paste as new component" + (state.copiedClass.empty() ? std::string() : " (" + state.copiedClass + ")")).c_str(), nullptr, false, _canPaste))
+					state.pasteAsNew = true;
+				EditorUI::Tooltip(state.copiedClass.empty() ? "Copy the values of a component first (right click on it)."
+					: _canPaste ? "Adds the copied component with its values." : "This object already has that component: paste its values on it instead.");
+				ImGui::EndPopup();
+			}
+			if (state.focus == _id && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
 
-		// The highlight skips the classes already there (they cannot be added twice).
-		const int _count = static_cast<int>(_shown.size());
-		const auto _step = [&](const int _from, const int _direction)
-		{
-			for (int _i = _from + _direction; _i >= 0 && _i < _count; _i += _direction)
-				if (!_isPresent(*_shown[_i])) return _i;
-			return _from;
-		};
-		if (s_cursor < 0 || s_cursor >= _count || _isPresent(*_shown[s_cursor])) s_cursor = _step(-1, 1);	// -1 when nothing can be added
-		if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) s_cursor = _step(s_cursor, 1);
-		if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) s_cursor = _step(s_cursor, -1);
-
-		ImGui::BeginChild("##componentlist", ImVec2(0.f, std::min(_count, 14) * ImGui::GetTextLineHeightWithSpacing() + 8.f));
-		for (int _i = 0; _i < _count; ++_i)
-		{
-			const bool _present = _isPresent(*_shown[_i]);
-			ImGui::BeginDisabled(_present);
-			if (ImGui::Selectable(_shown[_i]->name.c_str(), _i == s_cursor && !_present))
-				_chosen = _shown[_i];
-			if (_i == s_cursor && (ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow)))
-				ImGui::SetScrollHereY();
-			ImGui::EndDisabled();
-			if (_present) EditorUI::Tooltip("Already on this object (one component of each class).");
+			ImGui::SetCursorPos(ImVec2(_start.x, _start.y));
+			if (_component)
+			{
+				bool _on = _component->IsActive();
+				std::vector<C*> _same{ _component };
+				if constexpr (std::is_base_of_v<Component, C>)
+					for (IGameObject* _peer : PeersOf(_id)) _same.push_back(static_cast<C*>(dynamic_cast<Component*>(_peer)));
+				const bool _mixed = std::any_of(_same.begin(), _same.end(), [&](C* _other) { return _other->IsActive() != _on; });
+				if (_mixed) ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, true);
+				if (ImGui::Checkbox("##on", &_on))
+				{
+					RecordEdit(_on ? "Activate " + _id : "Deactivate " + _id);
+					for (C* _other : _same) _other->SetActive(_on);
+				}
+				if (_mixed) ImGui::PopItemFlag();
+				EditorUI::Tooltip(_mixed ? "Active on some of the selected actors only. A click sets it on all." : "Active. Off: this component is not updated nor drawn.");
+			}
+			else ImGui::Dummy(ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			const char* _icon = _component ? IconOfClass(_id) : IconOfOwner(_owner);
+			const std::string _shown = _component ? Reflection::ReadableName(_id) : _owner.GetName() + " (self)";
+			ImGui::Text("%s%s%s", _icon, *_icon ? "  " : "", _shown.c_str());
+			if (_component && HasProblem(*_component))
+			{
+				ImGui::SameLine();
+				ImGui::TextColored(EditorUI::StateColor(NotifyType::Warning), "%s", Icons::Get(Icons::Warning, "!"));
+				EditorUI::Tooltip("A value of this component has a problem: see under the property.");
+			}
+			const std::string _class = _component ? _id : ClassNameOf(_owner);
+			ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(_class.c_str()).x));
+			ImGui::TextDisabled("%s", _class.c_str());
+			ImGui::PopID();
 		}
-		if (_count == 0) ImGui::TextDisabled("No component matches");
 		ImGui::EndChild();
-
-		if ((ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) && s_cursor >= 0 && s_cursor < _count && !_isPresent(*_shown[s_cursor]))
-			_chosen = _shown[s_cursor];
-		if (_chosen) ImGui::CloseCurrentPopup();
-		ImGui::EndPopup();
-		return _chosen;
+		return _toRemove;
 	}
 
-	void DrawAddComponent(Actor& _actor)
+	// One component: a header (icon, name; right click: Remove), its properties, and what some classes add (material, animations).
+	template <typename C>
+	void DrawComponentSection(C& _component, C*& _toRemove)
 	{
-		ClassInfo* _class = DrawComponentPicker(ClassRegistry::GetComponentClasses(),
-			[&_actor](const ClassInfo& _info) { return HasComponentOfClass(_actor.GetComponents(), _info.name); });	// one per type
-		if (!_class) return;
-		LOG(VerbosityType::Log, "Inspector: adding " + _class->name + " to " + _actor.GetName());
-		RecordEdit("Add " + _class->name);
-		_class->componentFactory(&_actor);
-	}
-
-	void DrawAddComponent(Widget& _widget)
-	{
-		ClassInfo* _class = DrawComponentPicker(ClassRegistry::GetWidgetComponentClasses(),
-			[&_widget](const ClassInfo& _info) { return HasComponentOfClass(_widget.GetComponents(), _info.name); });
-		if (!_class) return;
-		LOG(VerbosityType::Log, "Inspector: adding " + _class->name + " to widget " + _widget.GetName());
-		RecordEdit("Add " + _class->name);
-		_class->widgetComponentFactory(&_widget);
-	}
-
-	void DrawActorInspector(Actor& _actor)
-	{
-		ImGui::PushID(&_actor);
-
-		DrawNameAndActive(_actor);
-		ImGui::TextDisabled("Class: %s", ClassNameOf(_actor).c_str());
-		ImGui::Separator();
-
-		if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen))
-			DrawTransform(_actor);
-		DrawClassProperties(_actor);
-
-		if (Component* _toRemove = DrawComponents(_actor.GetComponents()))
+		const std::string _class = ClassNameOf(_component);
+		ImGui::PushID(_class.c_str());
+		if (state.scrollTo == _class) { ImGui::SetScrollHereY(0.f); state.scrollTo.clear(); }
+		const char* _icon = IconOfClass(_class);
+		if (g_search) ImGui::SetNextItemOpen(true);	// found by the search: open, under its own id (its state before is kept)
+		const std::string _title = std::string(_icon) + (*_icon ? "  " : "") + Reflection::ReadableName(_class) + "###section" + (g_search ? g_search->idSuffix : "");
+		const bool _open = ImGui::CollapsingHeader(_title.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+		if (const ClassInfo* _info = ClassRegistry::Find(_class); _info && !_info->description.empty()) EditorUI::Tooltip((_info->description + "\n\nC++ class: " + _class).c_str());
+		if (ImGui::BeginPopupContextItem())
+		{
+			DrawComponentMenuItems(_component, _toRemove);
+			ImGui::EndPopup();
+		}
+		if (_open)
+		{
+			if constexpr (std::is_base_of_v<Component, C>) g_peers = PeersOf(_class);
+			DrawProperties(_component);
+			g_peers.clear();
+			if (!g_search && !state.others.empty() && (dynamic_cast<IShaded*>(&_component) || _class.starts_with("Animation")))
+				ImGui::TextDisabled("Material and animation tools: select one actor.");
+			else if (!g_search)	// the extra tools of some classes: not while searching properties
 			{
-				LOG(VerbosityType::Log, "Inspector: removing " + ClassNameOf(*_toRemove) + " from " + _actor.GetName());
-				RecordEdit("Remove " + ClassNameOf(*_toRemove));
-				_actor.RemoveComponentInstance(_toRemove);
+				if (_class.starts_with("Animation")) DrawStartAnimation(_component);
+				if (IShaded* _shaded = dynamic_cast<IShaded*>(&_component); _shaded && g_historyContext) DrawMaterial(*g_historyContext, *_shaded);
+				if (_class.starts_with("Animation") && ImGui::Button("Open Animation Editor", ImVec2(-1.f, 0.f))) OpenAnimationEditor();
+				if (_class == "AnimationComponentSM" && ImGui::Button("Open Animation Graph (transitions)", ImVec2(-1.f, 0.f))) OpenAnimationGraph();
 			}
-
-		ImGui::Separator();
-		DrawAddComponent(_actor);
-
+		}
 		ImGui::PopID();
 	}
 
-	// Same panels as an actor: name, active, transform, reflected properties, then the widget components.
-	void DrawWidgetInspector(Widget& _widget)
+	// The details: the actor's transform and properties, then its components (all, the one picked, or what the search finds).
+	template <typename Owner, typename C>
+	void DrawDetails(Owner& _owner, const std::vector<std::unique_ptr<C>>& _components, const char* _transformTitle, C*& _toRemove)
 	{
-		ImGui::PushID(&_widget);
-
-		DrawNameAndActive(_widget);
-		ImGui::TextDisabled("HUD widget  -  class: %s", ClassNameOf(_widget).c_str());
-		ImGui::Separator();
-
-		if (ImGui::CollapsingHeader("Transform (HUD view)", ImGuiTreeNodeFlags_DefaultOpen))
-			DrawTransform(_widget);
-		DrawClassProperties(_widget);
-
-		if (WidgetComponent* _toRemove = DrawComponents(_widget.GetComponents()))
+		if (g_search || state.showAll || state.focus.empty())
+		{
+			if (state.scrollTo == "#actor") { ImGui::SetScrollHereY(0.f); state.scrollTo.clear(); }
+			if (TransformMatches(_owner))
 			{
-				LOG(VerbosityType::Log, "Inspector: removing " + ClassNameOf(*_toRemove) + " from widget " + _widget.GetName());
-				RecordEdit("Remove " + ClassNameOf(*_toRemove));
-				_widget.RemoveComponentInstance(_toRemove);
+				if (g_search) { ImGui::SetNextItemOpen(true); ++g_search->shown; }
+				if (ImGui::CollapsingHeader((std::string(_transformTitle) + "###transform" + (g_search ? g_search->idSuffix : "")).c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					g_peers.assign(state.otherRoots.begin(), state.otherRoots.end());	// a child whose parent is selected moves with it
+					DrawTransform(_owner);
+					g_peers.clear();
+				}
 			}
+			const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(_owner));
+			bool _sameClass = true;
+			for (Actor* _other : state.others) _sameClass &= ClassNameOf(*_other) == ClassNameOf(_owner);
+			const bool _hasProperties = _class && !_class->GetProperties().empty() && _sameClass;
+			if (_hasProperties && (!g_search || CountMatches(_owner) > 0))
+			{
+				if (g_search) ImGui::SetNextItemOpen(true);
+				if (ImGui::CollapsingHeader((Reflection::ReadableName(ClassNameOf(_owner)) + "###properties" + (g_search ? g_search->idSuffix : "")).c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					g_peers.assign(state.others.begin(), state.others.end());
+					DrawProperties(_owner);
+					g_peers.clear();
+				}
+				EditorUI::Tooltip("The properties of the object's own class (KPROPERTY).");
+			}
+		}
+		for (const std::unique_ptr<C>& _component : _components)
+		{
+			if (!state.others.empty() && !OnAllOthers(ClassNameOf(*_component))) continue;	// not on every selected actor
+			if (g_search) { if (CountMatches(*_component) == 0) continue; }
+			else if (!state.showAll && state.focus != ClassNameOf(*_component)) continue;
+			DrawComponentSection(*_component, _toRemove);
+		}
+	}
 
+	template <typename Owner>
+	void AddComponentTo(Owner& _owner, ClassInfo* _class)
+	{
+		if (!_class) return;
+		LOG(VerbosityType::Log, "Inspector: adding " + _class->name + " to " + _owner.GetName());
+		RecordEdit("Add " + _class->name);
+		if constexpr (std::is_base_of_v<Actor, Owner>)
+		{
+			if (!HasComponentOfClass(_owner.GetComponents(), _class->name)) _class->componentFactory(&_owner);
+			for (Actor* _other : state.others)	// and to the other selected actors that lack it
+				if (!HasComponentOfClass(_other->GetComponents(), _class->name)) _class->componentFactory(_other);
+		}
+		else _class->widgetComponentFactory(&_owner);
+		state.focus = _class->name;	// the new one is picked in the list and brought into view
+		state.scrollTo = _class->name;
+	}
+
+	// The whole panel for an actor or a HUD widget.
+	template <typename Owner>
+	void DrawObjectInspector(EditorContext& _context, Owner& _owner, const char* _kind, const char* _transformTitle)
+	{
+		using C = typename std::remove_cvref_t<decltype(_owner.GetComponents())>::value_type::element_type;
+		ImGui::PushID(&_owner);
+		DrawHeader(_context, _owner, _kind);
+		C* _toRemove = DrawComponentList(_owner, _owner.GetComponents());
+		if constexpr (std::is_base_of_v<Actor, Owner>)
+			AddComponentTo(_owner, DrawComponentPicker(ClassRegistry::GetComponentClasses(),
+				[&_owner](const ClassInfo& _info) { return HasComponentOfClass(_owner.GetComponents(), _info.name) && OnAllOthers(_info.name); }));	// one per class
+		else
+			AddComponentTo(_owner, DrawComponentPicker(ClassRegistry::GetWidgetComponentClasses(),
+				[&_owner](const ClassInfo& _info) { return HasComponentOfClass(_owner.GetComponents(), _info.name); }));
+
+		// The search: every property of the object and its components whose name, category, component or help has the words.
+		if (state.focusSearch) { ImGui::SetKeyboardFocusHere(); state.focusSearch = false; }
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		EditorUI::SearchField("##propertySearch", "Search properties...", state.search, sizeof(state.search),
+			"Finds properties by name (\"grav\", \"physics gravity\"), category, component or words of their help. Ctrl+F. Changes no value.");
+		state.search_.words = InspectorSearch::Words(state.search);
+		state.search_.shown = 0;
+		state.search_.idSuffix = "#search";
+		g_search = state.search_.words.empty() ? nullptr : &state.search_;
+
+		const float _statusHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+		ImGui::BeginChild("##details", ImVec2(0.f, -_statusHeight));
+		DrawDetails(_owner, _owner.GetComponents(), _transformTitle, _toRemove);
+		ImGui::EndChild();
+		const bool _searching = g_search != nullptr;
+		g_search = nullptr;
+
+		// Status bar: only what helps now.
 		ImGui::Separator();
-		DrawAddComponent(_widget);
+		const int _selected = std::max(1, static_cast<int>(_context.selection.size()));
+		ImGui::TextDisabled("%d selected", _selected);
+		if (_searching)
+		{
+			ImGui::SameLine();
+			if (state.search_.shown == 0) EditorUI::Status(NotifyType::Warning, " no property matches");
+			else ImGui::TextDisabled(" |  %d match%s", state.search_.shown, state.search_.shown > 1 ? "es" : "");
+		}
+		if (_context.playing)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled(" |  Play: changes are undone at Stop");
+		}
 
+		if (_toRemove)	// once nothing walks the list any more
+		{
+			const std::string _class = ClassNameOf(*_toRemove);
+			LOG(VerbosityType::Log, "Inspector: removing " + _class + " from " + _owner.GetName());
+			RecordEdit("Remove " + _class);
+			_owner.RemoveComponentInstance(_toRemove);
+			if constexpr (std::is_base_of_v<Actor, Owner>)
+				for (Actor* _other : state.others)
+					if (Component* _same = dynamic_cast<Component*>(ComponentOn(*_other, _class))) _other->RemoveComponentInstance(_same);
+			if (state.focus == _class) state.focus.clear();
+		}
+		if (state.pasteAsNew)
+		{
+			state.pasteAsNew = false;
+			if (ClassInfo* _info = ClassRegistry::Find(state.copiedClass); _info && !HasComponentOfClass(_owner.GetComponents(), state.copiedClass)
+				&& (std::is_base_of_v<Actor, Owner> ? _info->componentFactory != nullptr : _info->widgetComponentFactory != nullptr))
+			{
+				AddComponentTo(_owner, _info);	// one undo step with the values below (same frame: Record continues it)
+				for (const std::unique_ptr<C>& _component : _owner.GetComponents())
+					if (ClassNameOf(*_component) == state.copiedClass)
+						for (const auto& [_name, _value] : state.copiedValues)
+							for (const PropertyInfo* _property : _info->GetProperties())
+								if (_property->name == _name) _property->set(_component.get(), _value);
+			}
+			else Notify("The copied component (" + state.copiedClass + ") cannot be added here", NotifyType::Warning);
+		}
 		ImGui::PopID();
 	}
 }
@@ -342,14 +461,24 @@ void Krampus::DrawInspectorPanel(EditorContext& _context)
 	g_historyContext = &_context;
 	if (ImGui::Begin("Inspector"))
 	{
+		if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && Shortcuts::Pressed("Inspector: Search")) state.focusSearch = true;
+		state.others.clear();
+		state.otherRoots.clear();
+		if (!_context.selectedWidget && _context.selected)
+		{
+			for (Actor* _actor : _context.selection) if (_actor && _actor != _context.selected) state.others.push_back(_actor);
+			for (Actor* _actor : _context.SelectedRoots()) if (_actor && _actor != _context.selected) state.otherRoots.push_back(_actor);
+		}
 		if (_context.selectedWidget)
-			DrawWidgetInspector(*_context.selectedWidget);
+			DrawObjectInspector(_context, *_context.selectedWidget, "HUD widget", "Transform (HUD view)");
 		else if (_context.selected)
-			DrawActorInspector(*_context.selected);
+			DrawObjectInspector(_context, *_context.selected, "Actor", "Transform");
 		else
-			ImGui::TextDisabled("Select an actor or a HUD widget in the Hierarchy");
+			ImGui::TextDisabled("Select an actor or a HUD widget in the World Outliner");
 	}
 	ImGui::End();
+	state.others.clear();	// raw pointers: never kept to the next frame
+	state.otherRoots.clear();
 	g_historyContext = nullptr;
 }
 

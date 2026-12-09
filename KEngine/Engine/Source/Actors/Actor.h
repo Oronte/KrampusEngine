@@ -19,40 +19,12 @@ namespace Krampus
 	/// </summary>
 	class Actor : public SceneObject<Actor, Component>
 	{
-		std::uint64_t id = 0;	// unique, saved in scenes: what references to this actor remember
-
 	public:
 		explicit Actor(Level* _level);
 
-		/// <summary>
-		/// The unique number of this actor: random when it is spawned, read back from the scene file when it is loaded,
-		/// so a reference to it (KPROPERTY(Actor*, ...)) finds it again.
-		/// </summary>
-		[[nodiscard]] std::uint64_t GetId() const { return id; }
-
-		/// <summary>Used by scenes when they load the actor. Two actors of a level must not have the same id.</summary>
-		void SetId(const std::uint64_t _id) { id = _id; }
-
-		// Editor only (the eye and the lock of the Hierarchy), saved in the scene. The game ignores them.
-		Bool editorHidden = false;	// not drawn while the editor camera looks, and not picked in the Viewport
-		Bool editorLocked = false;	// not picked in the Viewport (the Hierarchy still selects it)
-		Bool editorIsolatedOut = false;	// set every frame by the Isolation mode of the Viewport: hidden like editorHidden, never saved
-
-		/// <returns>True when it or a parent is hidden in the editor.</returns>
-		[[nodiscard]] Bool IsHiddenInEditor() const
-		{
-			for (const Actor* _actor = this; _actor; _actor = _actor->GetParent())
-				if (_actor->editorHidden) return true;
-			return editorIsolatedOut;
-		}
-
-		/// <returns>True when it or a parent is locked in the editor.</returns>
-		[[nodiscard]] Bool IsLockedInEditor() const
-		{
-			for (const Actor* _actor = this; _actor; _actor = _actor->GetParent())
-				if (_actor->editorLocked) return true;
-			return false;
-		}
+		// Editor only, saved in the scene, ignored by the game: the World Outliner folder of the actor ("Gameplay/Enemies"),
+		// empty at the scene root. Only organizes the Outliner: no transform, parent or runtime effect.
+		String editorFolder;
 
 		friend class ActorManager;
 

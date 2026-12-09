@@ -35,7 +35,43 @@ namespace Krampus
 		std::vector<std::unique_ptr<ComponentType>>	components;
 		Level*										level;
 
-		explicit SceneObject(Level* _level) : level(_level) {}
+		explicit SceneObject(Level* _level);
+
+	private:
+		std::uint64_t								id				= 0;	// unique, saved in scenes: what references to this object remember
+
+	public:
+		/// <summary>
+		/// The unique number of this object: random when it is spawned, read back from the scene file when it is loaded,
+		/// so a reference to it (KPROPERTY(Actor*, ...)) and the editor (folders, selection groups) find it again.
+		/// </summary>
+		[[nodiscard]] std::uint64_t GetId() const { return id; }
+
+		/// <summary>Used by scenes when they load the object. Two objects of a level must not have the same id.</summary>
+		void SetId(const std::uint64_t _id) { id = _id; }
+
+		// Editor only (the eye and the lock of the World Outliner), saved in the scene. The game ignores them.
+		Bool editorHidden		= false;	// not drawn while the editor camera looks, and not picked in the Viewport
+		Bool editorLocked		= false;	// not picked nor moved in the Viewport (the Outliner still selects it)
+		Bool editorIsolatedOut	= false;	// set every frame by the Isolation mode of the Viewport: hidden like editorHidden, never saved
+		Bool editorFolderHidden	= false;	// set every frame by the World Outliner: its folder (or a parent folder) is hidden; never saved
+		Bool editorFolderLocked	= false;	// same for the lock of the folder
+
+		/// <returns>True when it or a parent is hidden in the editor.</returns>
+		[[nodiscard]] Bool IsHiddenInEditor() const
+		{
+			for (const SceneObject* _object = this; _object; _object = _object->parent)
+				if (_object->editorHidden || _object->editorFolderHidden) return true;
+			return editorIsolatedOut;
+		}
+
+		/// <returns>True when it or a parent is locked in the editor.</returns>
+		[[nodiscard]] Bool IsLockedInEditor() const
+		{
+			for (const SceneObject* _object = this; _object; _object = _object->parent)
+				if (_object->editorLocked || _object->editorFolderLocked) return true;
+			return false;
+		}
 
 	public:
 		[[nodiscard]] Engine* GetWorld() const;

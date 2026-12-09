@@ -229,13 +229,15 @@ void Krampus::CameraManager::RenderWidgets(Window& _window, const Bool& splitScr
 		for (IDrawable* _sprite : _sprites)
 		{
 			// A widget in a scroll box is drawn only inside it.
+			// The view override is the editor camera (edit mode only): the widgets hidden with the eye of the Outliner are skipped.
 			std::optional<FRect> _clip;
-			if (Widget::clippingWidgets > 0)
+			if (Widget::clippingWidgets > 0 || viewOverride)
 			{
 				const Widget* _owner = dynamic_cast<const Widget*>(_sprite);
 				if (!_owner)
 					if (const WidgetComponent* _component = dynamic_cast<const WidgetComponent*>(_sprite)) _owner = _component->GetOwner();
-				if (_owner) _clip = _owner->GetClip();
+				if (_owner && viewOverride && _owner->IsHiddenInEditor()) continue;
+				if (_owner && Widget::clippingWidgets > 0) _clip = _owner->GetClip();
 			}
 			if (!_clip) { _sprite->Draw(_window); continue; }
 

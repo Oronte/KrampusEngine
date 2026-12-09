@@ -16,6 +16,8 @@ namespace Krampus
 	/// <returns>Where the package goes: <packageFolder, or Binaries/windows-x64/Ship/Package>/<gameName> (KEngine/CMake/Package.cmake does the same).</returns>
 	std::filesystem::path GetPackageDirectory(const EditorContext& _context);
 	bool IsCompiling();
+	/// <returns>The errors of the last build if it failed (0 when the compiler gave no error line), -1 when it did not fail.</returns>
+	int FailedBuildErrors();
 	void PumpCompile();	// every frame
 
 	// Visual Studio (VisualStudio.cpp): the solution is how the game is compiled; the editor then reloads it by itself.

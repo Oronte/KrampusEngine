@@ -12,25 +12,14 @@
 
 using namespace Krampus;
 
-// What keeps the work safe and easy to find again: autosave (and the question after a crash), recent scenes, notifications,
+// What keeps the work safe and easy to find again: autosave (and the question after a crash), recent scenes,
 // and the name of the scene in the title of the window.
 
 namespace
 {
 	constexpr size_t	MAX_RECENT_SCENES	= 10;
-	constexpr double	TOAST_SECONDS		= 3.5;
-	constexpr size_t	MAX_TOASTS			= 5;
-
-	struct Toast
-	{
-		std::string		text;
-		bool			error	= false;
-		double			start	= 0.0;
-	};
-
 	struct SafetyState
 	{
-		std::vector<Toast>		toasts;
 		bool					started			= false;	// the first frame (start of the editor) is done
 		bool					askRecover		= false;	// the recovery question is shown
 		std::string				recoverScene;
@@ -87,7 +76,7 @@ namespace
 		std::filesystem::create_directories(AUTOSAVE_PATH.parent_path(), _error);
 		if (!Scene::Save(*_level, AUTOSAVE_PATH, true))
 		{
-			Notify("Autosave failed", true);
+			Notify("Autosave failed", NotifyType::Error);
 			return;
 		}
 		std::ofstream _info(AUTOSAVE_INFO, std::ios::trunc);
@@ -136,7 +125,7 @@ namespace
 		if (ImGui::Button("Recover"))
 		{
 			_context.history.Clear();
-			_context.selected = nullptr;
+			_context.Select(nullptr);	// the whole selection: the level is replaced
 			_context.selectedWidget = nullptr;
 			_context.scenePath = state.recoverScene;
 			_context.sceneChanges = 1;	// not saved: Save puts them back in the scene file
@@ -174,45 +163,6 @@ namespace
 		const std::string _scene = (_context.scenePath.empty() ? std::string("Untitled scene") : _context.scenePath.stem().string()) + (_context.SceneDirty() ? " *" : "");
 		const std::wstring _wanted = _base + L" | " + std::filesystem::path(_scene).wstring();
 		if (_wanted != _current) SetWindowTextW(_window, _wanted.c_str());
-	}
-}
-
-void Krampus::Notify(const std::string& _text, const bool& _error)
-{
-	state.toasts.push_back({ _text, _error, ImGui::GetTime() });
-	if (state.toasts.size() > MAX_TOASTS) state.toasts.erase(state.toasts.begin());
-}
-
-void Krampus::DrawNotifications()
-{
-	const double _now = ImGui::GetTime();
-	std::erase_if(state.toasts, [_now](const Toast& _toast) { return _now - _toast.start > TOAST_SECONDS; });
-
-	const ImGuiViewport* _viewport = ImGui::GetMainViewport();
-	const float _margin = 12.f;
-	float _bottom = _viewport->WorkPos.y + _viewport->WorkSize.y - _margin;
-	const ImGuiWindowFlags _flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing
-		| ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
-
-	int _index = 0;
-	for (auto _it = state.toasts.rbegin(); _it != state.toasts.rend(); ++_it, ++_index)	// newest at the bottom
-	{
-		const double _left = TOAST_SECONDS - (_now - _it->start);
-		const float _alpha = static_cast<float>(std::clamp(std::min(_left / 0.5, (_now - _it->start) / 0.15), 0.0, 1.0));	// fades in and out
-		ImGui::SetNextWindowPos(ImVec2(_viewport->WorkPos.x + _viewport->WorkSize.x - _margin, _bottom), ImGuiCond_Always, ImVec2(1.f, 1.f));
-		ImGui::SetNextWindowViewport(_viewport->ID);
-		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, _alpha);
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f, 8.f));
-		const std::string _name = "##notification" + std::to_string(_index);
-		if (ImGui::Begin(_name.c_str(), nullptr, _flags))
-		{
-			if (_it->error) ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::Get(EditorTheme::Custom::ConsoleError));
-			ImGui::TextUnformatted(_it->text.c_str());
-			if (_it->error) ImGui::PopStyleColor();
-			_bottom -= ImGui::GetWindowHeight() + 6.f;
-		}
-		ImGui::End();
-		ImGui::PopStyleVar(2);
 	}
 }
 

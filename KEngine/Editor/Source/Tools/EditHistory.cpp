@@ -129,7 +129,7 @@ void EditHistory::Restore(EditorContext& _context, const Entry& _entry)
 	pendingSerial = _levels->GetLevelSerial();
 	pendingSelection = _entry.selection;
 	pendingFile = _entry.file;
-	_context.selected = nullptr;
+	_context.Select(nullptr);	// the whole selection: its actors are destroyed with the level
 	_context.selectedWidget = nullptr;
 	lastKey.clear();
 }
@@ -199,7 +199,7 @@ void EditHistory::Update(EditorContext& _context)
 		{
 			const auto& _actors = _level->GetActorManager().GetActors();
 			if (pendingSelection.index >= 0 && pendingSelection.index < static_cast<int>(_actors.size()))
-				_context.selected = _actors[pendingSelection.index].get();
+				_context.Select(_actors[pendingSelection.index].get());
 		}
 		else if (pendingSelection.kind == 2)
 		{

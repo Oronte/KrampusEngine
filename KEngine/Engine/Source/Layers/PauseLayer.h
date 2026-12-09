@@ -58,11 +58,14 @@ namespace Krampus
 			if (const sf::Event::KeyPressed* _key = _event.getIf<sf::Event::KeyPressed>())
 				if (_key->code == toggleKey)
 				{
-					paused = !paused;
+					SetPaused(!paused);
 					return true;
 				}
 
-			return paused; // swallow everything else while paused
+			// The window events go through even paused: a paused game must still close, resize and know its focus.
+			if (_event.is<sf::Event::Closed>() || _event.is<sf::Event::Resized>() || _event.is<sf::Event::FocusLost>() || _event.is<sf::Event::FocusGained>())
+				return false;
+			return paused; // swallow the input while paused
 		}
 
 		void OnRender(Window& _window) override

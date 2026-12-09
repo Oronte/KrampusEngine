@@ -411,8 +411,8 @@ namespace
 		const FRect _bounds = state.edit.Bounds();
 		ImGui::TextDisabled("| %.0f x %.0f px | area %.0f |", _bounds.GetSize().x, _bounds.GetSize().y, state.edit.Area());
 		ImGui::SameLine();
-		if (!_valid) ImGui::TextColored(ImVec4(1.f, 0.4f, 0.3f, 1.f), "needs 3 points that are not on one line");
-		else if (!_simple) ImGui::TextColored(ImVec4(1.f, 0.4f, 0.3f, 1.f), "edges cross: move the points so that they do not");
+		if (!_valid) EditorUI::Status(NotifyType::Error, "needs 3 points that are not on one line");
+		else if (!_simple) EditorUI::Status(NotifyType::Error, "edges cross: move the points so that they do not");
 		else if (state.edit.IsConvex()) ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.f), "convex");
 		else ImGui::TextColored(ImVec4(0.95f, 0.8f, 0.4f, 1.f), "concave: %d convex parts for collisions and box2d", static_cast<int>(state.edit.ConvexParts(8).size()));
 	}

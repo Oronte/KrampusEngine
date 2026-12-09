@@ -162,7 +162,7 @@ std::string Krampus::ClassNameOf(const IGameObject& _object)
 	return StripNamespace(_object.ClassName());
 }
 
-ClassRegistrar::ClassRegistrar(const char* _name, const char* _parentName)
+ClassRegistrar::ClassRegistrar(const char* _name, const char* _parentName, const char* _file)
 {
 	const std::string _parent = StripNamespace(_parentName);
 	if (_parent == StripNamespace(_name))
@@ -170,7 +170,30 @@ ClassRegistrar::ClassRegistrar(const char* _name, const char* _parentName)
 		Problems().push_back("class " + std::string(_name) + " is declared as its own parent");
 		return;
 	}
-	ClassRegistry::FindOrAdd(_name).parentName = _parent;
+	ClassInfo& _info = ClassRegistry::FindOrAdd(_name);
+	_info.parentName = _parent;
+	if (_file)
+	{
+		_info.sourceFile = _file;
+		std::replace(_info.sourceFile.begin(), _info.sourceFile.end(), '\\', '/');
+	}
+}
+
+ClassMetaRegistrar::ClassMetaRegistrar(const char* _className, const char* _category, const char* _description, const char* _icon, const char* _keywords)
+{
+	ClassInfo& _info = ClassRegistry::FindOrAdd(_className);
+	_info.category = _category;
+	_info.description = _description;
+	_info.icon = _icon;
+	_info.keywords = _keywords;
+}
+
+std::string Reflection::CategoryOf(const ClassInfo& _class)
+{
+	if (!_class.category.empty()) return _class.category;
+	if (_class.sourceFile.find("/Plugins/") != std::string::npos) return "Plugins";
+	if (_class.sourceFile.find("/Content/Scripts/") != std::string::npos) return "Gameplay";
+	return "Other";
 }
 
 PropertyRegistrar::PropertyRegistrar(const char* _className, void(*_declare)(ClassInfo&))
@@ -219,6 +242,32 @@ WidgetComponentRegistrar::WidgetComponentRegistrar(const char* _className, Widge
 std::string Reflection::TypeName(const std::type_info& _type)
 {
 	return StripNamespace(_type.name());
+}
+
+std::string Reflection::ReadableName(const std::string& _name)
+{
+	const auto _isUpper = [](const char _c) { return _c >= 'A' && _c <= 'Z'; };
+	const auto _isLower = [](const char _c) { return _c >= 'a' && _c <= 'z'; };
+	const auto _isDigit = [](const char _c) { return _c >= '0' && _c <= '9'; };
+
+	std::string _result;
+	for (size_t _i = 0; _i < _name.size(); ++_i)
+	{
+		const char _c = _name[_i];
+		if (_c == '_') { if (!_result.empty() && _result.back() != ' ') _result += ' '; continue; }
+		if (!_result.empty() && _result.back() != ' ')
+		{
+			const char _previous = _name[_i - 1];
+			const bool _next = _i + 1 < _name.size();
+			// A new word: "gravity|Scale", "CCD|Enabled" (an upper case run ends before its last letter), "is|2D".
+			if ((_isUpper(_c) && (_isLower(_previous) || (_isUpper(_previous) && _next && _isLower(_name[_i + 1]))))
+				|| (_isDigit(_c) && !_isDigit(_previous)))
+				_result += ' ';
+		}
+		_result += (_result.empty() || _result.back() == ' ') && _isLower(_c) ? static_cast<char>(_c - 'a' + 'A') : _c;
+	}
+	if (!_result.empty() && _result.back() == ' ') _result.pop_back();	// "name_"
+	return _result;
 }
 
 std::string Reflection::EncodeReference(IGameObject* _target)

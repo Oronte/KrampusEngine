@@ -22,33 +22,33 @@ namespace Krampus::EngineClassHelpers
 
 	{
 		ClassInfo& _info = Describe("PhysicsSettings", "IGameObject");
-		AddLive(_info, "gravity", &PhysicsSettings::gravity).Tooltip("Gravity of the world, pixels per second per second (positive y: down).");
+		AddLive(_info, "gravity", &PhysicsSettings::gravity).Tooltip("Gravity of the world, pixels per second per second (positive y: down).").Unit("px/s^2");
 		AddLive(_info, "subSteps", &PhysicsSettings::subSteps, 1.f, 32.f).Tooltip("Box2D sub-steps per step: more is more stable (stacks, joints) and slower.");
 		AddLive(_info, "sleeping", &PhysicsSettings::sleeping).Tooltip("Bodies at rest fall asleep (not simulated) until touched. Saves time.");
 		AddLive(_info, "continuous", &PhysicsSettings::continuous).Tooltip("Fast bodies cannot go through static bodies (walls).");
 		AddLive(_info, "warmStarting", &PhysicsSettings::warmStarting).Tooltip("Reuses the last step's contact forces: more stable stacks. Leave on.");
-		AddLive(_info, "maxLinearSpeed", &PhysicsSettings::maxLinearSpeed, 1.f, 2000.f).Tooltip("Speed limit of every body, meters per second (1 m = 100 px).");
-		AddLive(_info, "restitutionThreshold", &PhysicsSettings::restitutionThreshold, 0.f, 20.f).Tooltip("Slower than this (m/s), a hit does not bounce (stops jitter).");
-		AddLive(_info, "hitEventThreshold", &PhysicsSettings::hitEventThreshold, 0.f, 20.f).Tooltip("A hit faster than this (m/s) fires onHit.");
-		AddLive(_info, "contactHertz", &PhysicsSettings::contactHertz, 1.f, 120.f).Tooltip("Stiffness of the contacts (higher: harder, less overlap).");
+		AddLive(_info, "maxLinearSpeed", &PhysicsSettings::maxLinearSpeed, 1.f, 2000.f).Tooltip("Speed limit of every body, meters per second (1 m = 100 px).").Unit("m/s");
+		AddLive(_info, "restitutionThreshold", &PhysicsSettings::restitutionThreshold, 0.f, 20.f).Tooltip("Slower than this (m/s), a hit does not bounce (stops jitter).").Unit("m/s");
+		AddLive(_info, "hitEventThreshold", &PhysicsSettings::hitEventThreshold, 0.f, 20.f).Tooltip("A hit faster than this (m/s) fires onHit.").Unit("m/s");
+		AddLive(_info, "contactHertz", &PhysicsSettings::contactHertz, 1.f, 120.f).Tooltip("Stiffness of the contacts (higher: harder, less overlap).").Unit("Hz");
 		AddLive(_info, "contactDampingRatio", &PhysicsSettings::contactDampingRatio, 0.f, 50.f).Tooltip("Bounciness damping of the contacts (higher: less bounce when pushed apart).");
-		AddLive(_info, "maxContactPushSpeed", &PhysicsSettings::maxContactPushSpeed, 0.f, 20.f).Tooltip("Fastest speed (m/s) overlapping bodies are pushed apart at.");
+		AddLive(_info, "maxContactPushSpeed", &PhysicsSettings::maxContactPushSpeed, 0.f, 20.f).Tooltip("Fastest speed (m/s) overlapping bodies are pushed apart at.").Unit("m/s");
 	}
 
 	{
 		ClassInfo& _info = Describe("TimeSettings", "IGameObject");
 		AddLive(_info, "timeScale", &TimeSettings::timeScale, 0.f, 5.f).Tooltip("Speed of the game time (0.5: slow motion, 2: twice as fast).");
-		AddLive(_info, "maxFrameRate", &TimeSettings::maxFrameRate, 0.f, 1000.f).Tooltip("Frames per second at most (0: no limit).");	// 0 = unlimited
+		AddLive(_info, "maxFrameRate", &TimeSettings::maxFrameRate, 0.f, 1000.f).Tooltip("Frames per second at most (0: no limit).").Unit("fps").Keywords("framerate fps limit cap");	// 0 = unlimited
 	}
 
 	{
 		ClassInfo& _info = Describe("WindowSettings", "IGameObject");
-		AddLive(_info, "verticalSync", &WindowSettings::verticalSync).Tooltip("Waits for the screen refresh: no tearing, frame rate capped at the screen's.");
+		AddLive(_info, "verticalSync", &WindowSettings::verticalSync).Tooltip("Waits for the screen refresh: no tearing, frame rate capped at the screen's.").Keywords("vsync tearing");
 	}
 
 	{
 		ClassInfo& _info = Describe("AudioSettings", "IGameObject");
-		AddLive(_info, "globalVolume", &AudioSettings::globalVolume, 0.f, 100.f).Tooltip("Volume of every sound and music, 0 to 100.");
+		AddLive(_info, "globalVolume", &AudioSettings::globalVolume, 0.f, 100.f).Tooltip("Volume of every sound and music, 0 to 100.").Unit("%").Keywords("sound music master");
 	}
 
 	{
@@ -64,11 +64,11 @@ namespace Krampus::EngineClassHelpers
 		ClassInfo& _info = Describe("ShipSettings", "IGameObject");
 		_info.AddProperty<ShipSettings, std::string>("startScene", &ShipSettings::startScene).Tooltip("The scene the game (and the editor) opens first.").Type(PropertyType::Scene);
 		_info.AddProperty<ShipSettings, std::string>("gameName", &ShipSettings::gameName).Tooltip("Name of the game: the window title and the name of the packaged files.");
-		_info.AddProperty<ShipSettings, int>("windowMode", &ShipSettings::windowMode, 0.f, 2.f).Tooltip("How the packaged game opens: borderless at the desktop size, in a window, or fullscreen.").Type(PropertyType::Enum, { "Borderless (desktop size)", "Windowed", "Fullscreen" });
-		_info.AddProperty<ShipSettings, int>("windowWidth", &ShipSettings::windowWidth, 320.f, 7680.f).Tooltip("Width of the window (Windowed / Fullscreen), in pixels.");
-		_info.AddProperty<ShipSettings, int>("windowHeight", &ShipSettings::windowHeight, 240.f, 4320.f).Tooltip("Height of the window (Windowed / Fullscreen), in pixels.");
-		_info.AddProperty<ShipSettings, bool>("showSplash", &ShipSettings::showSplash).Tooltip("Shows the splash screen when the packaged game starts.");
-		_info.AddProperty<ShipSettings, std::string>("icon", &ShipSettings::icon).Tooltip("Icon of the game's exe and window (Content/Textures; none: the Krampus logo).").Type(PropertyType::Texture, { "(Krampus logo)" });
+		_info.AddProperty<ShipSettings, int>("windowMode", &ShipSettings::windowMode, 0.f, 2.f).Tooltip("How the packaged game opens: borderless at the desktop size, in a window, or fullscreen.").Type(PropertyType::Enum, { "Borderless (desktop size)", "Windowed", "Fullscreen" }).Applied(SettingApply::Restart).Keywords("fullscreen borderless windowed");
+		_info.AddProperty<ShipSettings, int>("windowWidth", &ShipSettings::windowWidth, 320.f, 7680.f).Tooltip("Width of the window (Windowed / Fullscreen), in pixels.").Applied(SettingApply::Restart).Unit("px").Keywords("resolution");
+		_info.AddProperty<ShipSettings, int>("windowHeight", &ShipSettings::windowHeight, 240.f, 4320.f).Tooltip("Height of the window (Windowed / Fullscreen), in pixels.").Applied(SettingApply::Restart).Unit("px").Keywords("resolution");
+		_info.AddProperty<ShipSettings, bool>("showSplash", &ShipSettings::showSplash).Tooltip("Shows the splash screen when the packaged game starts.").Applied(SettingApply::Restart);
+		_info.AddProperty<ShipSettings, std::string>("icon", &ShipSettings::icon).Tooltip("Icon of the game's exe and window (Content/Textures; none: the Krampus logo).").Type(PropertyType::Texture, { "(Krampus logo)" }).Applied(SettingApply::Restart);
 		_info.AddProperty<ShipSettings, std::string>("packageFolder", &ShipSettings::packageFolder).Tooltip("Where File > Package Game writes the game (empty: Bin/windows-x64/Ship/Package).");
 	}
 

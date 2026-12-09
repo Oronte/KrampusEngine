@@ -35,4 +35,10 @@ namespace Krampus
 
 	/// <returns>The file being dragged from the Content browser, or an empty path.</returns>
 	std::filesystem::path DraggedAsset();
+
+	/// <returns>The file or folder selected in the Content browser (empty when none).</returns>
+	std::filesystem::path SelectedContentFile();
+
+	/// <summary>The Content browser opens the folder of _file and selects it (next frame), and takes the focus.</summary>
+	void ShowInContentBrowser(const std::filesystem::path& _file);
 }

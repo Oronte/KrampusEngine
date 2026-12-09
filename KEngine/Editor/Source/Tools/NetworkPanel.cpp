@@ -184,7 +184,7 @@ namespace Krampus
 					ImGui::SameLine();
 					ImGui::TextDisabled("the Steam client must be running");
 					if (!_net->GetSteamError().empty())
-						ImGui::TextColored(ImVec4(1.f, 0.5f, 0.4f, 1.f), "%s", _net->GetSteamError().c_str());
+						EditorUI::Status(NotifyType::Error, "%s", _net->GetSteamError().c_str());
 				}
 				else
 				{

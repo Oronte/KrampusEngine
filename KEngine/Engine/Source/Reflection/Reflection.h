@@ -61,6 +61,30 @@ namespace Krampus
 	/// One reflected member: its name, type, and type-erased access. Objects are passed as IGameObject*,
 	/// the common base of Actor and Component, so the cast to the owning class is always correct.
 	/// </summary>
+	/// <summary>When a change of a setting takes effect (shown by the Settings window).</summary>
+	enum class SettingApply
+	{
+		Immediate,		// at once, while it is edited
+		OnRelease,		// when the slider or the field is let go (costly to apply on every frame of a drag)
+		Restart,		// saved now, used the next time the game or the editor starts
+	};
+
+	/// <summary>The control a property is edited with, when the one its type gives is not the right one.</summary>
+	enum class PropertyWidget : std::uint8_t
+	{
+		Default,	// by type: a slider for a number with min < max, a drag field otherwise, a one-line text field
+		Slider,		// a number: a slider from min to max (needs min < max)
+		Drag,		// a number: a drag field even with limits (min / max still clamp it)
+		Multiline,	// a String: a text box of several lines
+	};
+
+	/// <summary>What a property's validation found: nothing (text empty), a warning, or an error. Shown under the property.</summary>
+	struct PropertyCheck
+	{
+		std::string	text;				// empty: the value is fine
+		bool		warning	= false;	// true: a warning (it works, but probably not as wanted); false: an error
+	};
+
 	struct PropertyInfo
 	{
 		std::string													name;
@@ -73,6 +97,19 @@ namespace Krampus
 		std::vector<std::string>									flagNames;	// for Flags: name of bit 0, bit 1... ; for Enum: name of value 0, 1...
 		std::function<bool(IGameObject*)>							visible;	// empty: always shown; else the Inspector hides the property when it returns false (the value is still saved)
 		std::string													tooltip;	// shown when the mouse is over the property in the Inspector / Settings (English)
+		// How the Inspector and the Settings window show it.
+		std::string													category;	// "Body", "Body/Damping" (a sub-category after '/') ; empty: the first, unnamed group
+		std::string													unit;		// "px", "s", "deg"... shown after the value
+		std::string													keywords;	// other words the search finds it by ("fps framerate"), lower case, space separated
+		SettingApply												apply		= SettingApply::Immediate;	// Settings only: when a change takes effect
+		std::string													displayName;	// the name shown; empty: made from the C++ name (Reflection::DisplayNameOf)
+		float														step		= 0.f;	// how much a drag pixel or an arrow changes a number; 0: by type
+		int															precision	= -1;	// decimals shown for a float; -1: by type (3)
+		PropertyWidget												widget		= PropertyWidget::Default;
+		int															order		= 0;	// shown sorted by it in its category (then in declaration order)
+		std::string													icon;		// the editor icon of its category or itself ("Rotate", "Sound"...: names of EditorIcons.h)
+		std::function<bool(IGameObject*)>							editable;	// empty: always editable; else greyed (still shown) while it returns false
+		std::function<PropertyCheck(IGameObject*)>					validate;	// empty: never wrong; else what is wrong with the value now
 
 		// ActorRef and ComponentRef only: the pointer itself, the class it points to, and whether an object can be put in it.
 		std::function<IGameObject*(IGameObject*)>					getObject;
@@ -105,6 +142,43 @@ namespace Krampus
 
 		/// <summary>The help shown when the mouse is over the property in the Inspector / Settings (English). Every engine property has one.</summary>
 		PropertyBuilder& Tooltip(std::string _text) { property.tooltip = std::move(_text); return *this; }
+		/// <summary>The group it is shown in (Inspector, Settings window); "Body/Damping" for a sub-group.</summary>
+		PropertyBuilder& Category(std::string _category) { property.category = std::move(_category); return *this; }
+		/// <summary>Unit shown after the value ("px", "s", "deg"). Only shown: the value is not converted.</summary>
+		PropertyBuilder& Unit(std::string _unit) { property.unit = std::move(_unit); return *this; }
+		/// <summary>Other words the search finds it by, lower case, space separated.</summary>
+		PropertyBuilder& Keywords(std::string _keywords) { property.keywords = std::move(_keywords); return *this; }
+		/// <summary>The name shown instead of the one made from the C++ name.</summary>
+		PropertyBuilder& DisplayName(std::string _name) { property.displayName = std::move(_name); return *this; }
+		/// <summary>How much one pixel of drag (or one arrow press) changes the number.</summary>
+		PropertyBuilder& Step(const float& _step) { property.step = _step; return *this; }
+		/// <summary>Decimals shown for a float (the value keeps its full precision).</summary>
+		PropertyBuilder& Precision(const int& _decimals) { property.precision = _decimals; return *this; }
+		/// <summary>The control it is edited with (a slider, a drag field, a text box of several lines).</summary>
+		PropertyBuilder& Widget(const PropertyWidget& _widget) { property.widget = _widget; return *this; }
+		/// <summary>Its place in its category: lower first (default 0, then in declaration order).</summary>
+		PropertyBuilder& Order(const int& _order) { property.order = _order; return *this; }
+		/// <summary>The editor icon shown before it, or before its category when it is the first of it (a name of EditorIcons.h).</summary>
+		PropertyBuilder& Icon(std::string _icon) { property.icon = std::move(_icon); return *this; }
+		/// <summary>Only editable while _editable returns true: greyed otherwise, still shown and saved (a damping of a static body).</summary>
+		template <typename Class>
+		PropertyBuilder& EditIf(std::function<bool(Class&)> _editable)
+		{
+			property.editable = [_editable](IGameObject* _object) { return _editable(*static_cast<Class*>(_object)); };
+			return *this;
+		}
+		/// <summary>
+		/// What is wrong with the value, shown under it: return { } when fine, { "text" } for an error, { "text", true } for a warning.
+		/// Never changes the value. Called while the property is drawn: keep it cheap, no side effect.
+		/// </summary>
+		template <typename Class>
+		PropertyBuilder& Validate(std::function<PropertyCheck(Class&)> _validate)
+		{
+			property.validate = [_validate](IGameObject* _object) { return _validate(*static_cast<Class*>(_object)); };
+			return *this;
+		}
+		/// <summary>Settings: when a change takes effect (default: at once).</summary>
+		PropertyBuilder& Applied(const SettingApply& _apply) { property.apply = _apply; return *this; }
 		/// <summary>How it is shown and saved: an int becomes Flags (check boxes named _names) or an Enum, a string a Texture, a Font...</summary>
 		PropertyBuilder& Type(const PropertyType& _type, std::vector<std::string> _names = { })
 		{
@@ -120,6 +194,8 @@ namespace Krampus
 			return *this;
 		}
 	};
+
+	class ClassInfo;
 
 	namespace Reflection
 	{
@@ -155,6 +231,23 @@ namespace Krampus
 
 		/// <summary>The name of a C++ type without namespace ("SpriteComponent").</summary>
 		std::string TypeName(const std::type_info& _type);
+
+		/// <summary>
+		/// The group of a class in Add Component: its category, else "Plugins" for a class declared in Plugins/, "Gameplay" for a
+		/// script (Content/Scripts), "Other" for the rest.
+		/// </summary>
+		std::string CategoryOf(const ClassInfo& _class);
+
+		/// <summary>
+		/// A C++ name as words: "gravityScale" -> "Gravity Scale", "useCCD" -> "Use CCD", "max_speed" -> "Max Speed", "is2D" -> "Is 2D".
+		/// </summary>
+		std::string ReadableName(const std::string& _name);
+
+		/// <summary>The name a property is shown with: its DisplayName, else ReadableName of its C++ name.</summary>
+		inline std::string DisplayNameOf(const PropertyInfo& _property)
+		{
+			return _property.displayName.empty() ? ReadableName(_property.name) : _property.displayName;
+		}
 
 		template <typename T>
 		constexpr PropertyType TypeOf()
@@ -213,6 +306,12 @@ namespace Krampus
 	public:
 		std::string												name;
 		std::string												parentName;
+		// How the editor presents the class (Add Component, Inspector header): KCLASSMETA for scripts, EngineClassesCategories.cpp for the engine.
+		std::string												category;		// "Rendering", "Physics"... ; empty: Reflection::CategoryOf decides
+		std::string												description;	// one short sentence (English)
+		std::string												icon;			// a name of EditorIcons.h ("Sprite", "Sound")
+		std::string												keywords;		// other words a search finds it by ("rigidbody collider"), lower case
+		std::string												sourceFile;		// the file that declared it with KCLASS (absolute, '/'), empty for the engine's described classes
 		std::function<Actor*(Level*)>							factory;					// set for actors only
 		std::function<Component*(Actor*)>						componentFactory;			// set for actor components
 		std::function<Widget*(Level*)>							widgetFactory;				// set for HUD widgets
@@ -267,6 +366,14 @@ namespace Krampus
 					return true;
 				}
 			return false;
+		}
+
+		/// <returns>A property declared by this class (not by its parents), to complete its description (KMETA), or nullptr.</returns>
+		PropertyInfo* FindOwnProperty(const std::string& _name)
+		{
+			for (PropertyInfo& _property : properties)
+				if (_property.name == _name) return &_property;
+			return nullptr;
 		}
 
 		/// <summary>True for a class with KPROPERTY / KFUNCTION / KTOOLTIP (a script, or a reflected editor class).</summary>
@@ -435,7 +542,12 @@ namespace Krampus
 	// Static helpers used by the macros below.
 	struct ClassRegistrar
 	{
-		ClassRegistrar(const char* _name, const char* _parentName);
+		ClassRegistrar(const char* _name, const char* _parentName, const char* _file = nullptr);
+	};
+
+	struct ClassMetaRegistrar
+	{
+		ClassMetaRegistrar(const char* _className, const char* _category, const char* _description = "", const char* _icon = "", const char* _keywords = "");
 	};
 
 	struct PropertyRegistrar
@@ -471,7 +583,7 @@ public: \
 	static constexpr const char* KClassName = #Class; \
 	const char* ClassName() const override { return KClassName; } \
 private: \
-	static inline ::Krampus::ClassRegistrar _KClassRegistrar{ #Class, #Parent }; \
+	static inline ::Krampus::ClassRegistrar _KClassRegistrar{ #Class, #Parent, __FILE__ }; \
 	static void _KCheckParent() \
 	{ \
 		static_assert(!std::is_same_v<Class, Parent>, "KCLASS/KACTOR/KCOMPONENT: a class cannot be its own parent (give it another name)"); \
@@ -541,6 +653,17 @@ public: \
 private: \
 	static void _KDeclareTooltip_##Name(::Krampus::ClassInfo& _info) { _info.SetPropertyTooltip(#Name, Text); } \
 	static inline ::Krampus::PropertyRegistrar _KTooltipRegistrar_##Name{ KClassName, &_KDeclareTooltip_##Name }; \
+public:
+
+// More about a KPROPERTY (settings: group, unit, search words, when it takes effect), chained like the engine's AddProperty.
+// After the KPROPERTY: KMETA(uiScale, .Category("Interface").Applied(::Krampus::SettingApply::OnRelease));
+#define KMETA(Name, Chain) private: 	static void _KDeclareMeta_##Name(::Krampus::ClassInfo& _info) 	{ 		::Krampus::PropertyInfo* _property = _info.FindOwnProperty(#Name); 		assert(_property && "KMETA: no KPROPERTY of that name declared before it"); 		if (_property) ::Krampus::PropertyBuilder{ *_property } Chain; 	} 	static inline ::Krampus::PropertyRegistrar _KMetaRegistrar_##Name{ KClassName, &_KDeclareMeta_##Name }; public:
+
+// How Add Component presents the class (after KCOMPONENT / KCLASS): its group, one sentence, an icon of EditorIcons.h, search words.
+// Only the group is required:  KCLASSMETA("Gameplay", "Spins its actor.", "Rotate", "turn rotate");
+#define KCLASSMETA(...) \
+private: \
+	static inline ::Krampus::ClassMetaRegistrar _KClassMetaRegistrar{ KClassName, __VA_ARGS__ }; \
 public:
 
 // Makes a method callable from an event list in the editor (like a Unity event). Put it just before the method:

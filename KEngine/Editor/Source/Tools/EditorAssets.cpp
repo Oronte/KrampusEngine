@@ -40,6 +40,10 @@ std::filesystem::path Krampus::DraggedAsset()
 	return std::filesystem::path(static_cast<const char*>(_payload->Data));
 }
 
+std::filesystem::path Krampus::SelectedContentFile() { return ContentInternal::g_selectedEntry; }
+
+void Krampus::ShowInContentBrowser(const std::filesystem::path& _file) { ContentInternal::g_menuRequests.selectFile = _file; }
+
 bool Krampus::AcceptAssetDrop(std::string& _name, std::initializer_list<const char*> _extensions)
 {
 	return AcceptAssetDrop(_name, std::vector<std::string>(_extensions.begin(), _extensions.end()));

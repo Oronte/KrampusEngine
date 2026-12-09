@@ -100,6 +100,14 @@ namespace
 		return _props;
 	}
 
+	/// <returns>The id written as hex in a scene, 0 when it is not one.</returns>
+	std::uint64_t ParseId(const std::string& _text)
+	{
+		std::uint64_t _value = 0;
+		if (_text.empty() || std::from_chars(_text.data(), _text.data() + _text.size(), _value, 16).ec != std::errc()) return 0;
+		return _value;
+	}
+
 	// The values first, while the actors are spawned; the references (KPROPERTY(Actor*, ...)) once they all exist, since one may
 	// point to an actor further in the file.
 	enum class Pass { Values, References };
@@ -163,28 +171,23 @@ namespace
 		_node.Set("scale", std::vector<Float>{ Float(_object.GetScale().x), Float(_object.GetScale().y) });
 		_node.Set("props", WriteProperties(_object));
 		_node.Set("parent", Int(_parent));
+		_node.Set("id", String(std::format("{:016x}", _object.GetId())));	// what references to it remember
+		if (_object.editorHidden) _node.Set("editorHidden", Bool(true));	// only when set: most objects have neither
+		if (_object.editorLocked) _node.Set("editorLocked", Bool(true));
 		if constexpr (std::is_base_of_v<Actor, T>)
-		{
-			_node.Set("id", String(std::format("{:016x}", _object.GetId())));	// what references to it remember
-			if (_object.editorHidden) _node.Set("editorHidden", Bool(true));	// only when set: most actors have neither
-			if (_object.editorLocked) _node.Set("editorLocked", Bool(true));
-		}
+			if (!_object.editorFolder.empty()) _node.Set("editorFolder", _object.editorFolder);
 	}
 
 	template <typename T>
 	void ReadCommon(const SaveNode& _node, T& _object)
 	{
 		_object.SetName(_node.Get<String>("name", _object.GetName()));
+		// A scene saved before ids existed (or a widget before 2026-12) keeps the random one given at spawn.
+		if (const std::uint64_t _id = ParseId(_node.Get<String>("id", String(""))); _id != 0) _object.SetId(_id);
+		_object.editorHidden = _node.Get<Bool>("editorHidden", false);
+		_object.editorLocked = _node.Get<Bool>("editorLocked", false);
 		if constexpr (std::is_base_of_v<Actor, T>)
-		{
-			// A scene saved before ids existed keeps the random one given at spawn.
-			const std::string _id = _node.Get<String>("id", String(""));
-			std::uint64_t _value = 0;
-			if (!_id.empty() && std::from_chars(_id.data(), _id.data() + _id.size(), _value, 16).ec == std::errc() && _value != 0)
-				_object.SetId(_value);
-			_object.editorHidden = _node.Get<Bool>("editorHidden", false);
-			_object.editorLocked = _node.Get<Bool>("editorLocked", false);
-		}
+			_object.editorFolder = _node.Get<String>("editorFolder", String(""));
 		_object.SetActive(_node.Get<Bool>("active", true));
 
 		const std::vector<Float> _position = _node.Get<std::vector<Float>>("position");
@@ -272,6 +275,73 @@ namespace
 	}
 }
 
+namespace
+{
+	// ---- World Outliner folders and selection groups: editor only, written only when there are some (the game never reads them).
+
+	void WriteEditorData(SaveNode& _root, const Level& _level)
+	{
+		if (!_level.editorFolders.empty())
+		{
+			std::vector<SaveNodePtr> _folders;
+			for (const Level::EditorFolder& _folder : _level.editorFolders)
+			{
+				auto _node = std::make_shared<SaveNode>("folder");
+				_node->Set("path", _folder.path);
+				if (_folder.color.a != 0) _node->Set("color", std::vector<Int>{ Int(_folder.color.r), Int(_folder.color.g), Int(_folder.color.b), Int(_folder.color.a) });
+				if (_folder.hidden) _node->Set("editorHidden", Bool(true));
+				if (_folder.locked) _node->Set("editorLocked", Bool(true));
+				_folders.push_back(_node);
+			}
+			_root.Set("editorFolders", std::move(_folders));
+		}
+		if (!_level.selectionGroups.empty())
+		{
+			std::vector<SaveNodePtr> _groups;
+			for (const Level::SelectionGroup& _group : _level.selectionGroups)
+			{
+				auto _node = std::make_shared<SaveNode>("group");
+				_node->Set("name", _group.name);
+				std::vector<String> _ids;
+				for (const std::uint64_t _id : _group.ids) _ids.push_back(String(std::format("{:016x}", _id)));
+				_node->Set("ids", std::move(_ids));
+				_groups.push_back(_node);
+			}
+			_root.Set("selectionGroups", std::move(_groups));
+		}
+	}
+
+	// After the actors are loaded: an id of a group that names no actor of the scene is dropped.
+	void ReadEditorData(const SaveNode& _root, Level& _level, const std::vector<Actor*>& _actors)
+	{
+		_level.editorFolders.clear();
+		for (const SaveNodePtr& _node : _root.GetNodes("editorFolders"))
+		{
+			Level::EditorFolder _folder;
+			_folder.path = _node->Get<String>("path", String(""));
+			if (_folder.path.empty()) continue;
+			if (const std::vector<Int> _color = _node->Get<std::vector<Int>>("color"); _color.size() == 4)
+				_folder.color = Color(static_cast<std::uint8_t>(static_cast<int>(_color[0])), static_cast<std::uint8_t>(static_cast<int>(_color[1])),
+					static_cast<std::uint8_t>(static_cast<int>(_color[2])), static_cast<std::uint8_t>(static_cast<int>(_color[3])));
+			_folder.hidden = _node->Get<Bool>("editorHidden", false);
+			_folder.locked = _node->Get<Bool>("editorLocked", false);
+			_level.editorFolders.push_back(_folder);
+		}
+
+		std::unordered_set<std::uint64_t> _alive;
+		for (const Actor* _actor : _actors) if (_actor) _alive.insert(_actor->GetId());
+		_level.selectionGroups.clear();
+		for (const SaveNodePtr& _node : _root.GetNodes("selectionGroups"))
+		{
+			Level::SelectionGroup _group;
+			_group.name = _node->Get<String>("name", String(""));
+			for (const String& _text : _node->Get<std::vector<String>>("ids"))
+				if (const std::uint64_t _id = ParseId(_text); _alive.contains(_id)) _group.ids.push_back(_id);
+			if (!_group.name.empty()) _level.selectionGroups.push_back(std::move(_group));
+		}
+	}
+}
+
 bool Scene::Save(Level& _level, const std::filesystem::path& _path, const bool& _quiet)
 {
 	std::vector<Actor*> _savedActors;
@@ -322,6 +392,7 @@ bool Scene::Save(Level& _level, const std::filesystem::path& _path, const bool& 
 	_root.Set("widgets", std::move(_widgetNodes));
 	const Color& _background = _level.GetBackgroundColor();
 	_root.Set("background", std::vector<Int>{ Int(_background.r), Int(_background.g), Int(_background.b), Int(_background.a) });
+	WriteEditorData(_root, _level);
 
 	std::error_code _error;
 	if (_path.has_parent_path()) std::filesystem::create_directories(_path.parent_path(), _error);
@@ -385,6 +456,7 @@ bool Scene::Load(Level& _level, const std::filesystem::path& _path)
 		LOG(VerbosityType::Verbose, "Scene: actor " + _actor->GetName() + " (" + _className + ", " + std::to_string(_actor->GetComponents().size()) + " components)");
 	}
 	LinkParents(_actorNodes, _actors); // every actor exists now
+	ReadEditorData(_root, _level, _actors);
 
 	// ---- HUD widgets
 	const std::vector<SaveNodePtr> _widgetNodes = _root.GetNodes("widgets");
@@ -413,7 +485,7 @@ bool Scene::Load(Level& _level, const std::filesystem::path& _path)
 	ReadAllReferences(_actorNodes, _actors);
 	ReadAllReferences(_widgetNodes, _widgets);
 
-	LOG(_level.GetWorld()->GetLevelManager()->IsChangeSilent() ? VerbosityType::Log : VerbosityType::Display, "Scene: loaded " + _path.generic_string() + " (" + std::to_string(_actorNodes.size()) + " actors, " + std::to_string(_widgetNodes.size()) + " widgets)");
+	LOG(_level.GetWorld() && _level.GetWorld()->GetLevelManager()->IsChangeSilent() ? VerbosityType::Log : VerbosityType::Display, "Scene: loaded " + _path.generic_string() + " (" + std::to_string(_actorNodes.size()) + " actors, " + std::to_string(_widgetNodes.size()) + " widgets)");
 
 	return true;
 }

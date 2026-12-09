@@ -8,6 +8,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shobjidl.h>
+#include <shellapi.h>
+#include <imgui.h>
 #include <future>
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shell32.lib")
@@ -33,9 +35,12 @@ namespace
 		int							warnings	= 0;
 		bool						shipping	= false;						// the Package target (Ship configuration) instead of EditorModule
 		std::filesystem::path		packageDir;									// shipping: where the game goes
+		NotificationId				notification = 0;							// the progress notification of the build
+		int							shownErrors	= 0;							// errors already in its text
 	};
 
 	CompileState g_compile;
+	int g_failedErrors = -1;	// FailedBuildErrors
 
 	std::string Lower(std::string _text)
 	{
@@ -219,9 +224,11 @@ namespace
 	CloseHandle(_process.hThread);
 	WriteBuildLock(_process.dwProcessId);
 	g_compile = CompileState { };
+	g_failedErrors = -1;
 	g_compile.process = _process.hProcess;
 	g_compile.pipe = _read;
 	g_compile.shipping = _shipping;
+	g_compile.notification = NotifyProgress(_shipping ? "Packaging the game..." : "Compiling...");
 	LOG_MSG(_shipping ? "Packaging the game (Ship build: the engine and the game are compiled again and gathered with their Content and the runtime DLLs in a folder, a few minutes the first time)..."
 		: std::string("Compiling EditorModule (") + _config + ")...");
 	}
@@ -361,6 +368,11 @@ void StartPackage(Engine* _engine, std::optional<std::filesystem::path> _chosen)
 }
 }
 
+int Krampus::FailedBuildErrors()
+{
+	return g_failedErrors;
+}
+
 bool Krampus::IsShipping()
 {
 	return g_compile.shipping;
@@ -379,6 +391,12 @@ void Krampus::PumpCompile()
 	if (!IsCompiling()) return;
 
 	ReadOutput();
+	if (g_compile.errors != g_compile.shownErrors)
+	{
+		g_compile.shownErrors = g_compile.errors;
+		SetProgress(g_compile.notification, -1.f, std::string(g_compile.shipping ? "Packaging the game..." : "Compiling...") + " ("
+			+ std::to_string(g_compile.errors) + (g_compile.errors == 1 ? " error)" : " errors)"));
+	}
 	if (WaitForSingleObject(g_compile.process, 0) != WAIT_OBJECT_0) return;
 
 	ReadOutput();
@@ -394,10 +412,19 @@ void Krampus::PumpCompile()
 	const int _warnings = g_compile.warnings;
 	const bool _shipping = g_compile.shipping;
 	const std::filesystem::path _packageDir = g_compile.packageDir;
+	const NotificationId _notification = g_compile.notification;
 	g_compile = CompileState { };
+	g_failedErrors = _exitCode == 0 ? -1 : _errors;
 
-	if (_exitCode == 0) Notify(_shipping ? "Package ready" : "Compile OK");
-	else Notify(std::string(_shipping ? "Package" : "Compile") + " failed (" + std::to_string(_errors) + " errors)", true);
+	std::vector<NotifyAction> _actions;
+	if (_exitCode != 0)
+		_actions.push_back({ "Console", "Shows the Console, where the compiler errors are.", [] { ImGui::SetWindowFocus("Console"); } });
+	else if (_shipping)
+		_actions.push_back({ "Open folder", "Opens the folder of the packaged game in the Explorer.", [_packageDir]
+			{ ShellExecuteW(nullptr, L"open", std::filesystem::absolute(_packageDir).c_str(), nullptr, nullptr, SW_SHOWNORMAL); } });
+	if (_exitCode == 0) FinishProgress(_notification, _shipping ? "Package ready" : "Compile OK", NotifyType::Success, std::move(_actions));
+	else FinishProgress(_notification, std::string(_shipping ? "Package" : "Compile") + " failed (" + std::to_string(_errors) + " errors)",
+		NotifyType::Error, std::move(_actions));
 
 	if (_exitCode == 0 && _shipping)
 		LOG_MSG("Package ready: " + std::filesystem::absolute(_packageDir).generic_string() + " (copy the whole folder to another PC and run "

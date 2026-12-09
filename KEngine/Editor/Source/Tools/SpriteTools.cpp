@@ -313,8 +313,8 @@ void SpriteTools::DrawFrameTools(EditorContext& _context, FrameTools& _tools, An
 		const FVector2 _size = _shape && _shape->GetShapeType() == ShapeType::Rectangle ? _shape->GetSize() : FVector2(static_cast<float>(_frame.GetSize().x), static_cast<float>(_frame.GetSize().y));
 		const FVector2 _pivot = _clip.pivot.x >= 0.f ? _clip.pivot : (_shape ? _shape->GetPivot() : FVector2(0.5f, 0.5f));
 		const std::string _name = "Colliders/" + _context.selected->GetName() + "_" + std::string(_clip.name);
-		if (MakeCollider(_context, *_context.selected, _outline, _frame, _size, _pivot, _name)) Notify("Collider " + _name + " made");
-		else Notify("Could not make the collider", true);
+		if (MakeCollider(_context, *_context.selected, _outline, _frame, _size, _pivot, _name)) Notify("Collider " + _name + " made", NotifyType::Success);
+		else Notify("Could not make the collider", NotifyType::Error);
 	}
 	ImGui::EndDisabled();
 	EditorUI::Tooltip("Traces the opaque pixels of the frame shown, saves them as Content/Shapes/Colliders/<actor>_<animation>.kshape and gives that shape to the actor's PhysicsComponent (added if missing).");

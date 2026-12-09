@@ -340,4 +340,5 @@ namespace Krampus::EngineClassHelpers
 	void RegisterEffectClasses();
 	void RegisterWidgetClasses();
 	void RegisterFunctionClasses();
+	void RegisterCategories();	// EngineClassesCategories.cpp: groups, units and icons of the properties above, once they are all declared
 }

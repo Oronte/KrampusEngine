@@ -114,7 +114,7 @@ namespace Krampus::InspectorInternal
 		bool _changed = false;
 		Level* _level = g_historyContext ? g_historyContext->GetLevel() : nullptr;
 
-		if (ImGui::TreeNodeEx(_property.name.c_str(), ImGuiTreeNodeFlags_DefaultOpen, "%s  (%d)", _property.name.c_str(), static_cast<int>(_list.calls.size())))
+		if (ImGui::TreeNodeEx(_property.name.c_str(), ImGuiTreeNodeFlags_DefaultOpen, "%s  (%d)", Reflection::DisplayNameOf(_property).c_str(), static_cast<int>(_list.calls.size())))
 		{
 			int _remove = -1;
 			for (int _i = 0; _i < static_cast<int>(_list.calls.size()); ++_i)
@@ -192,7 +192,7 @@ namespace Krampus::InspectorInternal
 				IGameObject* _object = EventList::Resolve(&_owner, _call);
 					const bool _byTag = _call.target.starts_with("T:");
 				if (!_object && !_byTag)
-					ImGui::TextColored(ImVec4(1.f, 0.45f, 0.3f, 1.f), "Target not found in this scene");
+					EditorUI::Status(NotifyType::Error, "Target not found in this scene");
 				else
 				{
 					std::string _className = _call.target == "Game" ? std::string("Game") : (_object ? ClassNameOf(*_object) : std::string());
@@ -217,7 +217,7 @@ namespace Krampus::InspectorInternal
 					}
 					EditorUI::Tooltip("The function called when the event happens (engine functions, or KFUNCTION in a script).");
 					if (!_call.function.empty() && !_current)
-						ImGui::TextColored(ImVec4(1.f, 0.45f, 0.3f, 1.f), "\"%s\" does not exist on this object", _call.function.c_str());
+						EditorUI::Status(NotifyType::Error, "\"%s\" does not exist on this object", _call.function.c_str());
 					if (_current && _current->hasArgument)
 					{
 						if (_call.argument.index() != DefaultArgument(_current->argumentType).index())
@@ -271,7 +271,7 @@ namespace Krampus::InspectorInternal
 		std::vector<InputComponent::Binding> _bindings = InputComponent::DecodeBindings(_text);
 		bool _changed = false;
 
-		if (ImGui::TreeNodeEx(_property.name.c_str(), ImGuiTreeNodeFlags_DefaultOpen, "%s  (%d)", _property.name.c_str(), static_cast<int>(_bindings.size())))
+		if (ImGui::TreeNodeEx(_property.name.c_str(), ImGuiTreeNodeFlags_DefaultOpen, "%s  (%d)", Reflection::DisplayNameOf(_property).c_str(), static_cast<int>(_bindings.size())))
 		{
 			int _remove = -1;
 			for (int _i = 0; _i < static_cast<int>(_bindings.size()); ++_i)
@@ -339,7 +339,7 @@ namespace Krampus::InspectorInternal
 			{
 				static char _filter[64] = "";
 				ImGui::SetNextItemWidth(220.f);
-				ImGui::InputTextWithHint("##filter", "Filter (A, Mouse, Press...)", _filter, sizeof(_filter));
+				EditorUI::SearchField("##filter", "Filter (A, Mouse, Press...)", _filter, sizeof(_filter), "Shows only the inputs whose name has this text.");
 				ImGui::BeginChild("InputList", ImVec2(260.f, 300.f), ImGuiChildFlags_Borders);
 
 				const std::string _search = Lower(_filter);
@@ -409,9 +409,25 @@ namespace Krampus::InspectorInternal
 			return nullptr;
 		};
 
+		// The pipette: an actor clicked in the Viewport (EditorContext::actorPicked) comes here.
+		const std::string _pickKey = KeyOf(&_owner, _property.name);
+		const bool _picking = g_historyContext && g_historyContext->actorPickKey == _pickKey;
+		if (_picking && !g_historyContext->actorPicked.empty())
+		{
+			Actor* _actor = dynamic_cast<Actor*>(Reflection::ResolveReference(&_owner, g_historyContext->actorPicked));
+			g_historyContext->actorPicked.clear();
+			if (IGameObject* _target = _actor ? _fromActor(_actor) : nullptr)
+			{
+				_pick(_target);
+				g_historyContext->actorPickKey.clear();
+			}
+			else if (_actor) Notify(_actor->GetName() + " has no " + _property.referenceClass + ": click another actor (Escape cancels)", NotifyType::Warning);
+		}
+
 		ImGui::PushID(_property.name.c_str());
 		const float _arrow = ImGui::GetFrameHeight();
-		ImGui::SetNextItemWidth((std::max)(60.f, ImGui::CalcItemWidth() - _arrow - ImGui::GetStyle().ItemInnerSpacing.x));
+		const float _spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+		ImGui::SetNextItemWidth((std::max)(60.f, ImGui::CalcItemWidth() - (_arrow + _spacing) * 2.f));
 		const bool _missing = !_text.empty() && !_current;
 		const std::string _preview = _missing ? "(missing " + _property.referenceClass + ")" : _current ? ReferenceLabel(_current) : "(none)";
 		if (_missing) ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::Get(EditorTheme::Custom::ConsoleWarning));
@@ -422,7 +438,7 @@ namespace Krampus::InspectorInternal
 			static char _filter[64] = "";
 			if (ImGui::IsWindowAppearing()) { _filter[0] = 0; ImGui::SetKeyboardFocusHere(); }
 			ImGui::SetNextItemWidth(-FLT_MIN);
-			ImGui::InputTextWithHint("##filter", "Search", _filter, sizeof(_filter));
+			EditorUI::SearchField("##filter", "Search", _filter, sizeof(_filter), "Shows only the entries whose name has this text.");
 			const std::string _search = Lower(_filter);
 
 			if (ImGui::Selectable("(none)", _current == nullptr)) _pick(nullptr);
@@ -462,18 +478,36 @@ namespace Krampus::InspectorInternal
 			ImGui::EndDragDropTarget();
 		}
 
-		ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
+		ImGui::SameLine(0.f, _spacing);
+		ImGui::BeginDisabled(!g_historyContext || g_historyContext->playing || _property.readOnly);
+		if (_picking) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+		if (ImGui::Button((std::string(EditorTheme::Symbol("â", "P")) + "##pipette").c_str(), ImVec2(_arrow, _arrow)) && g_historyContext)
+		{
+			if (_picking) g_historyContext->actorPickKey.clear();
+			else
+			{
+				g_historyContext->actorPickKey = _pickKey;
+				g_historyContext->actorPickLabel = Reflection::DisplayNameOf(_property) + " (" + _owner.GetName() + ")";
+				g_historyContext->actorPicked.clear();
+			}
+		}
+		if (_picking) ImGui::PopStyleColor();
+		ImGui::EndDisabled();
+		EditorUI::Tooltip(_picking ? "Picking: click an actor in the Viewport. Click here or Escape to cancel."
+			: "Pipette: then click an actor in the Viewport to put it here (the selection does not change).");
+
+		ImGui::SameLine(0.f, _spacing);
 		ImGui::BeginDisabled(_current == nullptr || !g_historyContext);
 		if (ImGui::ArrowButton("##select", ImGuiDir_Right) && _current)
 		{
 			Component* _component = dynamic_cast<Component*>(_current);
-			g_historyContext->selected = _component ? _component->GetOwner() : dynamic_cast<Actor*>(_current);
-			g_historyContext->selectedWidget = nullptr;
+			g_historyContext->Select(_component ? _component->GetOwner() : dynamic_cast<Actor*>(_current));
+			g_historyContext->focusRequested = true;	// and the Viewport frames it
 		}
 		ImGui::EndDisabled();
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Select it");
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Select it and show it in the Viewport");
 		ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
-		ImGui::TextUnformatted(_property.name.c_str());
+		ImGui::TextUnformatted(Reflection::DisplayNameOf(_property).c_str());
 		ImGui::PopID();
 		return _changed;
 	}

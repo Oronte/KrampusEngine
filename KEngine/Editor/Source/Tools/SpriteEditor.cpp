@@ -83,7 +83,7 @@ void Krampus::DrawSpriteEditor(EditorContext& _context)
 	const sf::Texture* _picture = ThumbnailOf(ContentPath::Resolve("Textures", _texture));
 	if (!_image || !_picture)
 	{
-		ImGui::TextColored(ImVec4(1.f, 0.6f, 0.3f, 1.f), "Could not read the picture %s", _texture.c_str());
+		EditorUI::Status(NotifyType::Error, "Could not read the picture %s", _texture.c_str());
 		ImGui::End();
 		return;
 	}
@@ -234,8 +234,8 @@ void Krampus::DrawSpriteEditor(EditorContext& _context)
 	{
 		const std::string _name = "Colliders/" + std::filesystem::path(_texture).stem().string();
 		const FVector2 _pivot = _rectangle ? _shape->GetPivot() : FVector2(0.5f, 0.5f);
-		if (SpriteTools::MakeCollider(_context, *_actor, state.outline, _area, _size, _pivot, _name)) Notify("Collider " + _name + " made");
-		else Notify("Could not make the collider", true);
+		if (SpriteTools::MakeCollider(_context, *_actor, state.outline, _area, _size, _pivot, _name)) Notify("Collider " + _name + " made", NotifyType::Success);
+		else Notify("Could not make the collider", NotifyType::Error);
 	}
 	ImGui::EndDisabled();
 	EditorUI::Tooltip("Saves the yellow outline as Content/Shapes/Colliders/<texture>.kshape and gives it to the actor's PhysicsComponent (added if missing, shape Polygon). Only the biggest opaque part, without its holes.");

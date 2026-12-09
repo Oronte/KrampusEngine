@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorContext.h"
+#include "EditorNotifications.h"
 
 // Scene commands, Play mode, hot reload session and the selection commands (EditorMenu, PlayMode, Session, HierarchyPanel).
 namespace Krampus
@@ -35,10 +36,6 @@ namespace Krampus
 	/// <summary>Scenes opened lately, newest first (only those that still exist).</summary>
 	std::vector<std::filesystem::path> RecentScenes();
 	void ClearRecentScenes();
-
-	/// <summary>A short message in the bottom right corner of the editor, gone after a few seconds (Scene saved, Compile OK...).</summary>
-	void Notify(const std::string& _text, const bool& _error = false);
-	void DrawNotifications();
 
 	/// <summary>
 	/// Deletes the selected actor or HUD widget (the default camera cannot be deleted). Undoable.

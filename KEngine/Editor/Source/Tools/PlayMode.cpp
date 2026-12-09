@@ -57,7 +57,7 @@ void Krampus::Stop(EditorContext& _context)
 	_context.engine->SetLevelPaused(true);
 	_context.engine->GetNetwork()->Disconnect();	// the network game ends with the play session
 	_context.engine->GetInputManager()->ResetPlayers();	// contexts the game added end with it too
-	_context.selected = nullptr;
+	_context.Select(nullptr);	// the whole selection: the level is replaced
 	_context.selectedWidget = nullptr;
 
 	// The level is swapped at the start of the next frame.

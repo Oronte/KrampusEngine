@@ -131,6 +131,44 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 	const bool						_dropped	= FileDrop::Take(_drop);
 	std::filesystem::path			_dropFolder;
 
+	// ---- What the Assets menu asked (ContentMenu.cpp).
+	MenuRequests& _menu = g_menuRequests;
+	if (_menu.createKind >= 0 && _menu.createKind < static_cast<int>(NewAssetKinds().size()))
+	{
+		_create.kind = _menu.createKind;
+		_create.folder = _current;
+		std::snprintf(_create.name, sizeof(_create.name), "%s", FreeName(_current, NewAssetKinds()[_menu.createKind]).c_str());
+		_create.error.clear();
+		_create.ask = true;
+	}
+	if (_menu.newFolder) _selected = NewFolderIn(_current);
+	if (_menu.newScript) _create.script = true;
+	if (_menu.rename && !_selected.empty() && CanDelete(_selected))
+	{
+		_renameTarget = _selected;
+		std::snprintf(_renameBuffer, sizeof(_renameBuffer), "%s", (std::filesystem::is_directory(_renameTarget) ? _renameTarget.filename() : _renameTarget.stem()).string().c_str());
+		_renameError.clear();
+		_askRename = true;
+		RefreshClassNames();
+	}
+	if (_menu.remove && !_selected.empty() && CanDelete(_selected))
+	{
+		_pendingDelete = FilesToDelete(_selected);
+		_askDelete = true;
+	}
+	if (!_menu.openFolder.empty())
+	{
+		_current = _menu.openFolder;
+		_selected.clear();
+	}
+	if (!_menu.selectFile.empty() && std::filesystem::exists(_menu.selectFile))
+	{
+		_current = _menu.selectFile.parent_path();
+		_selected = _menu.selectFile;
+		ImGui::SetWindowFocus("Content");
+	}
+	_menu = MenuRequests();
+
 	if (ImGui::Begin("Content"))
 	{
 		if (!std::filesystem::exists(_current) || IsInternalPath(_current)) _current = CONTENT_DIRECTORY;	// never inside an _internal folder
@@ -165,8 +203,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 		const float _right = ImGui::GetContentRegionAvail().x;
 		ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 20.f, ImGui::GetCursorPosX() + _right - 380.f));
 		ImGui::SetNextItemWidth(150.f);
-		ImGui::InputTextWithHint("##search", "Search...", _filter, sizeof(_filter));
-		EditorUI::Tooltip("Shows only the files whose name contains this text.");
+		EditorUI::SearchField("##search", "Search...", _filter, sizeof(_filter), "Shows only the files whose name contains this text.");
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(80.f);
 		EditorUI::SliderFloat("##size", &_tileSize, 56.f, 160.f, "");
@@ -192,8 +229,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 			if (ImGui::BeginCombo("Parent class", _scriptParent.c_str(), ImGuiComboFlags_HeightLarge))
 			{
 				ImGui::SetNextItemWidth(-FLT_MIN);
-				ImGui::InputTextWithHint("##parentFilter", "Search...", _parentFilter, sizeof(_parentFilter));
-				EditorUI::Tooltip("Filters the list of classes.");
+				EditorUI::SearchField("##parentFilter", "Search...", _parentFilter, sizeof(_parentFilter), "Filters the list of classes.");
 				std::string _search = _parentFilter;
 				std::transform(_search.begin(), _search.end(), _search.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
 				for (const ScriptBase _base : { ScriptBase::Actor, ScriptBase::Component, ScriptBase::Widget, ScriptBase::WidgetComponent })
@@ -223,7 +259,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 			const std::string _name = _scriptName;
 			const std::string _problem = _name.empty() ? std::string() : CheckNewClassName(_name);
 			if (!_problem.empty())
-				ImGui::TextColored(ImVec4(1.f, 0.6f, 0.3f, 1.f), "%s", _problem.c_str());
+				EditorUI::Status(NotifyType::Warning, "%s", _problem.c_str());
 
 			ImGui::BeginDisabled(_name.empty() || !_problem.empty() || _chosen == _parents.end());
 			if (ImGui::Button("Create"))
@@ -239,7 +275,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 			if (_chosen == _parents.end())
 				ImGui::TextDisabled("Pick a parent class");
 			if (!_scriptError.empty())
-				ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), "%s", _scriptError.c_str());
+				EditorUI::Status(NotifyType::Error, "%s", _scriptError.c_str());
 			ImGui::EndPopup();
 		}
 		ImGui::Separator();
@@ -470,7 +506,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 			ImGui::SameLine();
 			ImGui::TextDisabled("%s", _kind.extension);
 			if (!_create.error.empty())
-				ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), "%s", _create.error.c_str());
+				EditorUI::Status(NotifyType::Error, "%s", _create.error.c_str());
 
 			if (ImGui::Button("Create", ImVec2(110.f, 0.f)) || _enter)
 			{
@@ -512,7 +548,7 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 				ImGui::TextDisabled("The .h and the .cpp are renamed, and the class name changes inside.");
 
 			if (!_renameError.empty())
-				ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), "%s", _renameError.c_str());
+				EditorUI::Status(NotifyType::Error, "%s", _renameError.c_str());
 
 			if (ImGui::Button("Rename", ImVec2(110.f, 0.f)) || _enter)
 			{
@@ -600,4 +636,6 @@ void Krampus::DrawContentPanel(EditorContext& _context)
 			ImGui::SetWindowFocus("Content");	// show where they went
 		}
 	}
+	g_shownFolder = _current;
+	g_selectedEntry = _selected;
 }

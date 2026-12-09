@@ -62,7 +62,7 @@ void EditorLayer::DrawGizmo(const ImVec2& _min, const ImVec2& _max)
 		_target = context.selectedWidget;
 		_view = _level->GetHUD().GetView();
 	}
-	else if (context.selected && !context.selected->IsHiddenInEditor())
+	else if (context.selected && !context.selected->IsHiddenInEditor() && !context.selected->IsLockedInEditor())	// locked: no gizmo (the Inspector still edits it)
 	{
 		_target = context.selected;
 		_view = context.GetCameraView(sf::Vector2f(window.GetRenderWindow().getSize()));

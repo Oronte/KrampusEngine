@@ -41,6 +41,28 @@ namespace Krampus
 		Level(Engine* _engine);
 
 	public:
+		// ---- Editor only (World Outliner), saved in the scene, ignored by the game
+
+		/// <summary>A folder of the World Outliner: only organizes it (no transform, parent or runtime effect).</summary>
+		struct EditorFolder
+		{
+			String			path;							// "Gameplay/Enemies": its parents are the folders before each '/'
+			Color			color	= Color::Transparent();	// alpha 0: the theme's folder color
+			Bool			hidden	= false;						// the eye of the folder: its actors are hidden in the editor (theirs are kept)
+			Bool			locked	= false;						// the lock of the folder: its actors are locked in the editor
+		};
+
+		/// <summary>Actors saved under a name, to select them again (they stay where they are).</summary>
+		struct SelectionGroup
+		{
+			String						name;
+			std::vector<std::uint64_t>	ids;				// Actor::GetId
+		};
+
+		// The folders made in the Outliner, with their color (an actor's editorFolder also makes its folders exist).
+		std::vector<EditorFolder>		editorFolders;
+		std::vector<SelectionGroup>		selectionGroups;
+
 		/// <summary>
 		/// Sets the background clear color of the level.
 		/// </summary>

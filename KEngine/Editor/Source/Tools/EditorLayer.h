@@ -4,6 +4,7 @@
 #include "EditorContext.h"
 #include "EditorSettings.h"
 #include "ViewportSettings.h"
+#include "OutlinerSettings.h"
 #include "ViewportInternal.h"
 #include <imgui.h>
 
@@ -61,6 +62,7 @@ namespace Krampus
 		std::vector<int>			consoleVisible;					// indices in consoleLines that pass the filters (rebuilt each frame)
 		EditorSettings				editorSettings;		// preferences of the editor (Settings window)
 		ViewportSettings			viewportSettings;	// preferences of the Viewport (Settings window, Viewport toolbar)
+		OutlinerSettings			outlinerSettings;	// columns of the World Outliner (Settings window, its View menu)
 		Viewport::State				viewport;			// what the Viewport remembers between frames (hover, snapping, tools, modes)
 		bool						settingsDirty		= false;	// a setting was changed and not saved yet
 
@@ -83,7 +85,7 @@ namespace Krampus
 		void OnRender(Window& _window) override;
 
 	private:
-		void BuildDefaultLayout(unsigned int _dockspace);
+		void BuildDefaultLayout(unsigned int _dockspace, const bool& _reset = false);
 		void DrawViewport();
 		/// <summary>The toolbar, the picture and everything drawn over it, in the current window (docked, or immersive).</summary>
 		void DrawViewportContents();
@@ -131,6 +133,10 @@ namespace Krampus
 		void DrawShowMenu();
 		void DrawGridMenu();
 		void DrawBookmarksMenu();
+		/// <summary>The View menu of the menu bar: the Viewport's tools, modes and camera (the same menus as its toolbar).</summary>
+		void DrawViewMenu();
+		/// <summary>The Actor menu of the menu bar: the actions of the Outliner and Viewport menus on the selection (ActorMenu.cpp).</summary>
+		void DrawActorMenu();
 		/// <summary>Writes EditorSettings.cfg (editor and Viewport sections) after a change made from the Viewport toolbar or menus.</summary>
 		void SaveViewportPrefs();
 		void NudgeSelection();

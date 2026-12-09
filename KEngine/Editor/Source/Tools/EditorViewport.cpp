@@ -1,6 +1,8 @@
 #include "EditorLayer.h"
+#include "OutlinerInternal.h"
 #include "Shortcuts.h"
 #include "EditorTheme.h"
+#include "EditorIcons.h"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include "GameFramework/Level.h"
@@ -142,6 +144,7 @@ void EditorLayer::RefreshViewportItems(const ImVec2& _min, const ImVec2& _max)
 	Level* _level = context.GetLevel();
 	if (!_level || context.playing) { viewport.hovered = nullptr; return; }
 
+	Outliner::ApplyFolderStates(*_level);	// the eyes and locks of the Outliner's folders, before anything reads IsHiddenInEditor
 	const bool _isolating = !viewport.isolated.empty();
 	const auto _isolated = [&](const Actor* _actor)
 	{
@@ -227,6 +230,13 @@ void EditorLayer::PickInViewport(const ImVec2& _min, const ImVec2& _max)
 	const ImGuiIO& _io = ImGui::GetIO();
 	const ImVec2 _mouse = _io.MousePos;
 	const std::vector<Actor*> _order = ActorsUnder(_mouse);
+	if (!context.actorPickKey.empty())	// the pipette of the Inspector: the actor goes to the reference, the selection stays
+	{
+		if (_order.empty()) return;
+		context.actorPicked = Reflection::EncodeReference(_order.front());
+		LOG(VerbosityType::Verbose, "Viewport: picked " + _order.front()->GetName() + " for " + context.actorPickLabel);
+		return;
+	}
 	const bool _add = _io.KeyCtrl || _io.KeyShift;
 	if (_order.empty())
 	{
@@ -386,15 +396,9 @@ void EditorLayer::DrawBillboards(const ImVec2& _min, const ImVec2& _max)
 	if (context.playing || !editorSettings.showBillboards) return;
 
 	// The drawn symbols, from Segoe UI Symbol (a letter when the font has none).
-	static const char* GLYPHS[8][2] = {
-		{ "\xE2\x97\x8F", "A" },	// actor: a dot
-		{ "\xE2\x97\x89", "C" },	// camera
-		{ "\xE2\x99\xAA", "S" },	// sound: a note
-		{ "\xE2\x98\x80", "L" },	// light: a sun
-		{ "\xE2\x98\x84", "E" },	// effect: a comet
-		{ "\xE2\x9A\x91", "P" },	// spawn: a flag
-		{ "\xE2\x9A\x99", "G" },	// logic: a gear
-		{ "\xE2\x98\x85", "*" } };	// star
+	static const char* GLYPHS[8][2] = {	// BillboardComponent::icon: Actor, Camera, Sound, Light, Effect, Spawn, Logic, Star
+		{ Icons::Actor, "A" }, { Icons::Camera, "C" }, { Icons::Sound, "S" }, { Icons::Light, "L" },
+		{ Icons::Effect, "E" }, { Icons::Spawn, "P" }, { Icons::Settings, "G" }, { Icons::Star, "*" } };
 	static std::unordered_set<std::string> missingTextures;	// asked once: a missing file is not looked for every frame
 
 	ImDrawList* _draw = ImGui::GetWindowDrawList();
@@ -439,7 +443,7 @@ void EditorLayer::DrawBillboards(const ImVec2& _min, const ImVec2& _max)
 			_draw->AddCircleFilled(_center, _half, IM_COL32(18, 19, 22, _hovered ? 230 : 190), 24);
 			_draw->AddCircle(_center, _half - 1.f, _selected ? _accent : _color, 24, _selected ? 2.5f : 1.5f);
 			const int _icon = std::clamp(_billboard->icon, 0, 7);
-			const char* _glyph = EditorTheme::Symbol(GLYPHS[_icon][0], GLYPHS[_icon][1]);
+			const char* _glyph = Icons::Get(GLYPHS[_icon][0], GLYPHS[_icon][1]);
 			const float _fontSize = _half * 1.15f;
 			const ImVec2 _textSize = ImGui::GetFont()->CalcTextSizeA(_fontSize, FLT_MAX, 0.f, _glyph);
 			_draw->AddText(ImGui::GetFont(), _fontSize, ImVec2(_center.x - _textSize.x * 0.5f, _center.y - _textSize.y * 0.5f), _color, _glyph);
@@ -490,6 +494,13 @@ void EditorLayer::DrawViewportOverlay(const ImVec2& _min, const ImVec2& _max)
 		&& _banner("ISOLATION  -  " + std::to_string(viewport.isolated.size()) + " actor(s) and their children   " + Shortcuts::Text("Isolate Selection") + " to leave",
 			"Exit Isolation", EditorTheme::GetU32(EditorTheme::Custom::Guide)))
 		ToggleIsolation();
+	if (!context.actorPickKey.empty())
+	{
+		if (viewport.pictureHovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+		if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)
+			|| _banner("PICK  -  click an actor for " + context.actorPickLabel + "   Escape to cancel", "Cancel", EditorTheme::GetU32(EditorTheme::Custom::Selection)))
+			context.actorPickKey.clear();
+	}
 	if (viewport.measureTool
 		&& _banner("MEASURE  -  drag to measure, drag an end to move it, right click a line to remove it   Escape or " + Shortcuts::Text("Measure Tool") + " to leave",
 			"Exit", EditorTheme::GetU32(EditorTheme::Custom::Measure)))

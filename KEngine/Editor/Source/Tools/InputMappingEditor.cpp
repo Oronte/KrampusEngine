@@ -263,8 +263,7 @@ namespace
 	{
 		State& _state = Get();
 		ImGui::SetNextItemWidth(-FLT_MIN);
-		ImGui::InputTextWithHint("##search", "Search", _state.search, sizeof(_state.search));
-		EditorUI::Tooltip("Shows only the actions and contexts whose name has this text.");
+		EditorUI::SearchField("##search", "Search", _state.search, sizeof(_state.search), "Shows only the actions and contexts whose name has this text.");
 
 		ImGui::SetNextItemWidth(-FLT_MIN);
 		ImGui::InputTextWithHint("##new", "New name", _state.newName, sizeof(_state.newName));
@@ -322,7 +321,7 @@ namespace
 			EditorUI::Tooltip("The new name.");
 			const std::string _to = _state.renameTo;
 			const bool _taken = _isAction ? ActionExists(_to) : ContextExists(_to);
-			if (_taken && _to != _from) ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "That name is taken.");
+			if (_taken && _to != _from) EditorUI::Status(NotifyType::Warning, "That name is taken.");
 			ImGui::TextDisabled(_isAction ? "The bindings of every context follow. Scenes and scripts that use the old name do not."
 				: "InputComponents, settings and scripts that use the old name must be changed by hand.");
 			ImGui::BeginDisabled(!ValidName(_to) || _taken);

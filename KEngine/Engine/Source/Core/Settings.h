@@ -21,6 +21,9 @@ namespace Krampus
 	protected:
 		Engine*		engine		= nullptr;
 
+	private:
+		std::vector<std::pair<std::string, std::string>>	defaults;	// property name, value as saved: the values before the first file read
+
 	public:
 		/// <summary>Name shown by the settings window.</summary>
 		virtual const char* Title() const = 0;
@@ -37,8 +40,25 @@ namespace Krampus
 		/// <summary>Pushes the values to a level that starts.</summary>
 		virtual void ApplyToLevel(Level& _level) { }
 
-		/// <summary>Puts the values back to the ones of a new project.</summary>
-		virtual void ResetToDefaults() { }
+		/// <summary>
+		/// Remembers the current values as the defaults: EngineSettings::LoadSections does it once, before the file is read, so the
+		/// defaults are the values the code starts with (written once, where the property is declared).
+		/// </summary>
+		void CaptureDefaults();
+
+		bool HasDefaults() const { return !defaults.empty(); }
+
+		/// <returns>The default of a property as the settings file writes it, or nullptr (unknown property, defaults not captured).</returns>
+		const std::string* GetDefault(const std::string& _property) const;
+
+		/// <returns>True when the property holds its default value (or has no known default).</returns>
+		bool IsDefault(const std::string& _property);
+
+		/// <summary>Puts one property back to its default, through its setter (a live setting is applied). False if it has none.</summary>
+		bool ResetProperty(const std::string& _property);
+
+		/// <summary>Puts every property back to the values of a new project.</summary>
+		void ResetToDefaults();
 
 		void Construct() override { }
 		void Deconstruct() override { }
@@ -55,7 +75,6 @@ namespace Krampus
 	public:
 		const char* Title() const override { return "Logger"; }
 		const char* Description() const override { return "What is written to the log file (Saved/Logs/log.txt) and the Console, and the sounds that go with it."; }
-		void ResetToDefaults() override;
 	};
 
 	/// <summary>
@@ -82,7 +101,6 @@ namespace Krampus
 		const char* Description() const override { return "The box2d world every level creates: gravity, solver quality and thresholds."; }
 		void Apply() override;
 		void ApplyToLevel(Level& _level) override;
-		void ResetToDefaults() override;
 
 	private:
 		void ApplyTo(WorldPhysics& _physics) const;
@@ -95,13 +113,12 @@ namespace Krampus
 	{
 	public:
 		float		timeScale		= 1.f;		// 0.5 = slow motion, 2 = twice as fast
-		int			maxFrameRate	= 60;		// 0 = unlimited
+		int			maxFrameRate	= 0;		// 0 = unlimited
 
 		const char* Title() const override { return "Time"; }
 		const char* Description() const override { return "Speed of the game and frame rate cap."; }
 		void Apply() override;
 		void ApplyToLevel(Level& _level) override;
-		void ResetToDefaults() override;
 	};
 
 	/// <summary>
@@ -110,12 +127,11 @@ namespace Krampus
 	class WindowSettings : public SettingsSection
 	{
 	public:
-		bool		verticalSync	= true;
+		bool		verticalSync	= false;
 
 		const char* Title() const override { return "Window"; }
 		const char* Description() const override { return "Display options of the game window."; }
 		void Apply() override;
-		void ResetToDefaults() override;
 	};
 
 	/// <summary>
@@ -129,7 +145,6 @@ namespace Krampus
 		const char* Title() const override { return "Audio"; }
 		const char* Description() const override { return "Volume of everything that is played."; }
 		void Apply() override;
-		void ResetToDefaults() override;
 	};
 
 	/// <summary>
@@ -147,7 +162,6 @@ namespace Krampus
 		const char* Title() const override { return "Input"; }
 		const char* Description() const override { return "Input actions, local players and gamepads: the mapping contexts player 0 always has (Content/Input), vibration."; }
 		void Apply() override;
-		void ResetToDefaults() override;
 	};
 
 	/// <summary>
@@ -170,7 +184,6 @@ namespace Krampus
 		const char* Title() const override { return "Network"; }
 		const char* Description() const override { return "Hosting and joining a network game (see NetworkManager). Port, the host address to join, player name, LAN search."; }
 		void Apply() override;
-		void ResetToDefaults() override;
 	};
 
 	/// <summary>
@@ -192,7 +205,6 @@ namespace Krampus
 
 		const char* Title() const override { return "Ship"; }
 		const char* Description() const override { return "The packaged game: first scene, window title and mode, splash screen, icon, output folder. Saved in the settings file, so the package carries them."; }
-		void ResetToDefaults() override;
 	};
 
 	/// <summary>

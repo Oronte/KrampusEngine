@@ -295,7 +295,7 @@ namespace
 		}
 		if (!_conflicts.empty())
 		{
-			ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::ConsoleWarning), "Inputs bound in several contexts (first = highest):");
+			EditorUI::Status(NotifyType::Warning, "Inputs bound in several contexts (first = highest):");
 			EditorUI::Tooltip("The highest context reads the input first; if its action has Consume Input the lower ones do not get it (from the context files: a player's own keys are not shown).");
 			ImGui::TextUnformatted(_conflicts.c_str());
 		}
@@ -433,8 +433,7 @@ namespace Krampus
 		EditorUI::Tooltip("The local player shown in the Player tab.");
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(180.f);
-		ImGui::InputTextWithHint("##search", "Search actions, history", state.search, sizeof(state.search));
-		EditorUI::Tooltip("Shows only the actions and history lines that have this text.");
+		EditorUI::SearchField("##search", "Search actions, history", state.search, sizeof(state.search), "Shows only the actions and history lines that have this text.");
 		ImGui::SameLine();
 		ImGui::TextDisabled("%d player(s) playing", _manager->GetPlayerCount());
 

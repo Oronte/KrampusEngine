@@ -98,7 +98,7 @@ void EditorLayer::ToggleIsolation()
 	}
 	for (Actor* _actor : context.selection) viewport.isolated.insert(_actor->GetId());
 	if (context.selected) viewport.isolated.insert(context.selected->GetId());
-	if (viewport.isolated.empty()) { Notify("Select actors to isolate first"); return; }
+	if (viewport.isolated.empty()) { Notify("Select actors to isolate first", NotifyType::Warning); return; }
 	LOG(VerbosityType::Log, "Viewport: isolation of " + std::to_string(viewport.isolated.size()) + " actor(s)");
 }
 
@@ -181,20 +181,20 @@ namespace
 		return _assets;
 	}
 
-	std::filesystem::path ScriptOf(const std::string& _className)
-	{
-		std::error_code _error;
-		for (std::filesystem::recursive_directory_iterator _it(SCRIPTS_DIRECTORY, _error), _end; !_error && _it != _end; _it.increment(_error))
-			if (_it->path().stem() == _className && _it->path().extension() == ".h") return _it->path();
-		return { };
-	}
-
 	bool Item(const char* _label, const std::string& _shortcut = "", const bool& _enabled = true, const char* _whyNot = nullptr)
 	{
 		const bool _clicked = ImGui::MenuItem(_label, _shortcut.empty() ? nullptr : _shortcut.c_str(), false, _enabled);
 		if (!_enabled && _whyNot) EditorUI::Tooltip(_whyNot);
 		return _clicked;
 	}
+}
+
+std::filesystem::path Viewport::ScriptOf(const std::string& _className)
+{
+	std::error_code _error;
+	for (std::filesystem::recursive_directory_iterator _it(SCRIPTS_DIRECTORY, _error), _end; !_error && _it != _end; _it.increment(_error))
+		if (_it->path().stem() == _className && _it->path().extension() == ".h") return _it->path();
+	return { };
 }
 
 void EditorLayer::DrawViewportContextMenu()
@@ -325,7 +325,7 @@ void EditorLayer::DrawViewportContextMenu()
 		if (_actor && !_many)
 		{
 			if (Item("Reveal in Hierarchy")) ImGui::SetWindowFocus("Hierarchy");
-			const std::filesystem::path _script = ScriptOf(ClassNameOf(*_actor));
+			const std::filesystem::path _script = Viewport::ScriptOf(ClassNameOf(*_actor));
 			if (Item("Open Actor Class", "", !_script.empty(), "An engine class: its source is not a script of Content/Scripts.")) OpenSolution(_script);
 		}
 		const float _grid = static_cast<float>(std::max(editorSettings.gridSize, 1));
@@ -379,8 +379,7 @@ void EditorLayer::DrawViewportContextMenu()
 		if (ImGui::BeginMenu("Show")) { DrawShowMenu(); ImGui::EndMenu(); }
 		if (Item("Viewport Settings..."))
 		{
-			context.settingsOpen = true;
-			context.settingsPage = static_cast<int>(context.engine->GetSettings().GetSections().size()) + 1;
+			context.OpenSettings(false, "Viewport");
 		}
 	}
 	ImGui::EndPopup();

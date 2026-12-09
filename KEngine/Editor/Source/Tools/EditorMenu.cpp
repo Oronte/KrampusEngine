@@ -5,12 +5,19 @@
 #include "EditorPanels.h"
 #include "EditorSettings.h"
 #include "EditorPlugin.h"
+#include "PluginFiles.h"
+#include "SettingsPages.h"
+#include "../ProjectFile.h"
+#include <box2d/base.h>
+#include "Plugins/PluginManager.h"
 #include "EditorWidgets.h"
 #include "Scene/Scene.h"
 #include "Managers/LevelManager.h"
 #include "Shortcuts.h"
 #include "EditorTheme.h"
+#include "EditorIcons.h"
 #include "GameplayTagWidgets.h"
+#include "EditorCommands.h"
 #include "GameFramework/Level.h"
 #include "Actors/Actor.h"
 #include "UI/Widgets/Widget.h"
@@ -26,6 +33,105 @@
 #include <shellapi.h>
 
 using namespace Krampus;
+
+namespace
+{
+	// The repository of the engine (git remote "origin"), public, issues open.
+	constexpr const char* REPOSITORY_URL = "https://github.com/Oronte/KrampusEngine";
+	constexpr const char* ISSUES_URL = "https://github.com/Oronte/KrampusEngine/issues/new";
+
+	bool aboutRequested = false;	// Help > About: the window opens outside the menu (a popup of the menu would close with it)
+
+	void OpenUrl(const char* _url)
+	{
+		ShellExecuteA(nullptr, "open", _url, nullptr, nullptr, SW_SHOWNORMAL);
+	}
+
+	/// <summary>A docked panel of the editor: always open, the item brings it to the front.</summary>
+	void PanelItem(const char* _name)
+	{
+		if (ImGui::MenuItem(_name)) ImGui::SetWindowFocus(_name);
+		EditorUI::Tooltip("Brings this panel to the front.");
+	}
+
+	// Every window of the editor, by group. Panels are docked and always open (the item brings them to the front); the others are
+	// commands (EditorCommands.cpp), checked while open, which open the window or bring it to the front.
+	enum class WindowKind { Panel, Command, Settings };
+	struct WindowEntry { const char* group; const char* name; WindowKind kind; };
+	constexpr WindowEntry EDITOR_WINDOWS[] =
+	{
+		{ "Scene Editing", "Viewport", WindowKind::Panel }, { "Scene Editing", "Hierarchy", WindowKind::Panel },
+		{ "Scene Editing", "Inspector", WindowKind::Panel }, { "Scene Editing", "Content", WindowKind::Panel },
+		{ "Asset Editors", "Sprite Editor", WindowKind::Command }, { "Asset Editors", "Animation Editor", WindowKind::Command },
+		{ "Asset Editors", "Animation Graph", WindowKind::Command }, { "Asset Editors", "Shape Editor", WindowKind::Command },
+		{ "Asset Editors", "Curve Editor", WindowKind::Command }, { "Asset Editors", "Shader Editor", WindowKind::Command },
+		{ "Gameplay", "Input Mapping Editor", WindowKind::Command }, { "Gameplay", "Gameplay Tags", WindowKind::Command },
+		{ "Gameplay", "Network", WindowKind::Command },
+		{ "Debugging", "Console", WindowKind::Panel }, { "Debugging", "Profiler", WindowKind::Command },
+		{ "Debugging", "Input Debugger", WindowKind::Command }, { "Debugging", "History", WindowKind::Command },
+		{ "Configuration", "Project Settings", WindowKind::Settings }, { "Configuration", "Editor Preferences", WindowKind::Settings },
+		{ "Configuration", "Plugins", WindowKind::Command },
+	};
+
+	struct WindowMenuState { char search[64] = ""; } windowMenu;
+
+	bool Contains(const char* _text, const std::string& _lowerSearch)
+	{
+		std::string _lower = _text;
+		std::transform(_lower.begin(), _lower.end(), _lower.begin(), [](const unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
+		return _lower.find(_lowerSearch) != std::string::npos;
+	}
+
+	void DrawWindowMenu(EditorContext& _context)
+	{
+		if (ImGui::IsWindowAppearing()) { windowMenu.search[0] = 0; ImGui::SetKeyboardFocusHere(); }
+		ImGui::SetNextItemWidth(240.f);
+		EditorUI::SearchField("##windowSearch", "Search a window...", windowMenu.search, sizeof(windowMenu.search),
+			"Type a part of a window name or of its group (\"debug\", \"asset\").");
+		std::string _search = windowMenu.search;
+		std::transform(_search.begin(), _search.end(), _search.begin(), [](const unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
+
+		const char* _group = nullptr;
+		bool _any = false;
+		for (const WindowEntry& _entry : EDITOR_WINDOWS)
+		{
+			if (!_search.empty() && !Contains(_entry.name, _search) && !Contains(_entry.group, _search)) continue;
+			_any = true;
+			if (!_group || std::string_view(_group) != _entry.group) ImGui::SeparatorText(_group = _entry.group);
+			switch (_entry.kind)
+			{
+			case WindowKind::Panel:		PanelItem(_entry.name); break;
+			case WindowKind::Command:	Commands::MenuItem(_entry.name, _context); break;
+			case WindowKind::Settings:
+			{
+				const bool _project = std::string_view(_entry.name) == "Project Settings";
+				if (ImGui::MenuItem(_entry.name, nullptr, (_project ? _context.projectSettings : _context.editorPreferences).open)) _context.OpenSettings(_project);
+				EditorUI::Tooltip(_project ? "The settings of the game: display, physics, input, network, startup, packaging..."
+					: "How this editor looks and behaves for you: scale, animations, Viewport, Outliner, shortcuts, colors.");
+				break;
+			}
+			}
+		}
+		if (!_any) ImGui::TextDisabled("No window named like that");
+
+		if (_search.empty())
+		{
+			ImGui::SeparatorText("Layout");
+			if (ImGui::MenuItem("Reset Layout")) _context.resetLayoutRequested = true;
+			EditorUI::Tooltip("Puts the panels back where they are on the first run (Hierarchy left, Inspector right, Console and Content at the bottom). Open tool windows stay open, floating.");
+		}
+	}
+
+	/// <summary>Opens a folder of the project in Windows Explorer; greyed while it does not exist yet.</summary>
+	void FolderItem(const char* _label, const char* _folder, const char* _tooltip)
+	{
+		std::error_code _error;
+		const bool _exists = std::filesystem::is_directory(_folder, _error);
+		if (ImGui::MenuItem(_label, nullptr, false, _exists))
+			ShellExecuteW(nullptr, L"open", std::filesystem::absolute(_folder).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+		EditorUI::Tooltip(_exists ? _tooltip : "This folder does not exist yet.");
+	}
+}
 
 Level* EditorContext::GetLevel() const
 {
@@ -136,7 +242,7 @@ void Krampus::OpenScene(EditorContext& _context, const std::filesystem::path& _p
 			LOG_WARNING("Editor: new scene template '" + _context.settings->newSceneTemplate + "' not found in Content/Scenes (Settings > Editor): empty scene");
 	}
 	_context.scenePath = _path;
-	_context.selected = nullptr;
+	_context.Select(nullptr);	// the whole selection: the level is replaced
 	_context.selectedWidget = nullptr;
 
 	// Opening a scene ends Play mode: the new level starts frozen.
@@ -158,17 +264,17 @@ bool Krampus::SaveScene(EditorContext& _context, const std::filesystem::path& _p
 	LOG(VerbosityType::Log, "Editor: saving scene to " + _path.generic_string());
 	if (!_level || !Scene::Save(*_level, _path))
 	{
-		Notify("Could not save " + _path.filename().string(), true);
+		Notify("Could not save " + _path.filename().string(), NotifyType::Error);
 		return false;
 	}
 
 	_context.scenePath = _path;
 	_context.savedChanges = _context.sceneChanges;
-	Notify("Scene saved: " + _path.stem().string());
+	Notify("Scene saved: " + _path.stem().string(), NotifyType::Success);
 	return true;
 }
 
-void Krampus::DrawMainMenuBar(EditorContext& _context)
+void Krampus::DrawMainMenuBar(EditorContext& _context, const std::function<void()>& _viewMenu, const std::function<void()>& _actorMenu)
 {
 	// The scene being edited is the one the level was made from (the game opens its first scene by itself).
 	if (!_context.playing)
@@ -177,7 +283,6 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 				_context.scenePath = _sceneLevel->GetScenePath();
 
 	static char _saveAsName[128] = "";
-	bool _openSaveAs = false;
 
 	PumpCompile();
 
@@ -188,9 +293,12 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 	{
 		if (ImGui::BeginMenu("File"))
 		{
-			if (ImGui::MenuItem("New Scene"))
-				RequestOpenScene(_context, std::filesystem::path());
+			const std::filesystem::path _project = PluginFiles::ProjectFile();
+			ImGui::TextDisabled("Project: %s", _project.empty() ? "none" : _project.stem().string().c_str());
+			EditorUI::Tooltip(_project.empty() ? "No .kproject at the project root." : _project.generic_string().c_str());
 
+			ImGui::SeparatorText("Scene");
+			Commands::MenuItem("New Scene", _context);
 			if (ImGui::BeginMenu("Open Scene"))
 			{
 				std::error_code _error;
@@ -220,146 +328,155 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 				ImGui::EndMenu();
 			}
 			EditorUI::Tooltip("The last scenes you worked on, newest first.");
-
-			ImGui::Separator();
-			if (ImGui::MenuItem(_context.SceneDirty() ? "Save Scene *" : "Save Scene", Shortcuts::Text("Save Scene").c_str(), false, !_context.playing))
-			{
-				if (_context.scenePath.empty()) _openSaveAs = true;
-				else SaveScene(_context, _context.scenePath);
-			}
-			if (ImGui::MenuItem("Save Scene As...", nullptr, false, !_context.playing))
-				_openSaveAs = true;
+			Commands::MenuItem("Save Scene", _context);
+			Commands::MenuItem("Save Scene As", _context);
 			if (_context.playing) ImGui::TextDisabled("Stop Play to save the scene");
 
 			ImGui::Separator();
-			if (ImGui::MenuItem("Package Game... (folder for another PC)", Shortcuts::Text("Package Game").c_str(), false, !IsCompiling()))
-				StartShip(_context);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip("Asks for a folder, then builds the engine and the game in Ship mode (no editor, optimized) and writes there a folder named after the game that runs on any Windows PC, nothing to install. Icon: Settings > Ship > icon.");
-			const std::filesystem::path _package = GetPackageDirectory(_context);
-			if (ImGui::MenuItem("Open Package Folder", nullptr, false, std::filesystem::exists(_package)))
-				ShellExecuteW(nullptr, L"open", std::filesystem::absolute(_package).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-
+			Commands::MenuItem("Exit", _context);
 			ImGui::EndMenu();
 		}
 
 		if (ImGui::BeginMenu("Edit"))
 		{
-			const EditHistory& _history = _context.history;
-			const std::string _undoText = _history.CanUndo() ? "Undo " + _history.UndoLabel() : std::string("Undo");
-			const std::string _redoText = _history.CanRedo() ? "Redo " + _history.RedoLabel() : std::string("Redo");
-			if (ImGui::MenuItem(_undoText.c_str(), Shortcuts::Text("Undo").c_str(), false, _history.CanUndo() && !_context.playing))
-				_context.history.Undo(_context);
-			if (ImGui::MenuItem(_redoText.c_str(), Shortcuts::Text("Redo").c_str(), false, _history.CanRedo() && !_context.playing))
-				_context.history.Redo(_context);
-			if (ImGui::MenuItem("History...", Shortcuts::Text("History").c_str()))
-				OpenHistoryWindow();
-			EditorUI::Tooltip("Every change of the scene, oldest first: a click goes back (or forward) to just after one.");
-			ImGui::Separator();
-			const bool _actors = _context.selected && !_context.playing;
-			if (ImGui::MenuItem("Copy", Shortcuts::Text("Copy").c_str(), false, _actors))
-				CopySelection(_context);
-			if (ImGui::MenuItem("Paste", Shortcuts::Text("Paste").c_str(), false, !_context.playing && CanPaste()))
-				PasteActors(_context);
-			if (ImGui::MenuItem("Duplicate", Shortcuts::Text("Duplicate").c_str(), false, _actors))
-				DuplicateSelection(_context);
-			if (ImGui::MenuItem("Delete Selection", Shortcuts::Text("Delete Selection").c_str(), false, (_context.selected || _context.selectedWidget) && !_context.playing))
-				DeleteSelection(_context);
+			ImGui::SeparatorText("History");
+			for (const char* _id : { "Undo", "Redo", "History" }) Commands::MenuItem(_id, _context);
+			ImGui::SeparatorText("Clipboard");
+			for (const char* _id : { "Copy", "Paste", "Duplicate", "Delete Selection" }) Commands::MenuItem(_id, _context);
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Window"))
+		{
+			DrawWindowMenu(_context);
 			ImGui::EndMenu();
 		}
 
 		if (ImGui::BeginMenu("Tools"))
 		{
-			if (ImGui::MenuItem("Network"))
-				OpenNetworkWindow();
-			if (ImGui::MenuItem("Command Palette", Shortcuts::Text("Command Palette").c_str()))
-				OpenCommandPalette();
-			if (ImGui::MenuItem("Gameplay Tags"))
-				OpenGameplayTagsWindow();
-			if (ImGui::MenuItem("Profiler"))
-				OpenProfiler();
-			if (ImGui::MenuItem("Animation Editor"))
-				OpenAnimationEditor();
-			if (ImGui::MenuItem("Animation Graph"))
-				OpenAnimationGraph();
-			if (ImGui::MenuItem("Sprite Editor"))
-				OpenSpriteEditor();
-			EditorUI::Tooltip("Transparent pixels, trim, pivot and collider of the selected actor's sprite.");
-			if (ImGui::MenuItem("Shape Editor"))
-				OpenShapeEditor();
-			if (ImGui::MenuItem("Curve Editor"))
-				OpenCurveEditor();
-			EditorUI::Tooltip("Float curves of Content/Curves (like Unreal's UCurveFloat): read by scripts through a CurveFloat property.");
-			if (ImGui::MenuItem("Input Mapping Editor"))
-				OpenInputMappingEditor();
-			EditorUI::Tooltip("The input actions (Jump, Move...) and contexts (which keys, buttons and sticks drive them) of Content/Input, with a live test.");
-			if (ImGui::MenuItem("Input Debugger"))
-				OpenInputDebugger();
-			EditorUI::Tooltip("Live view of the input: devices, pads, players, active contexts, actions and their state, history.");
-			if (ImGui::MenuItem("Shader Editor"))
-				OpenShaderEditor();
-			if (ImGui::MenuItem("Plugins"))
-				OpenPluginsWindow();
+			ImGui::SeparatorText("Animation");
+			for (const char* _id : { "Animation Editor", "Animation Graph", "Curve Editor" }) Commands::MenuItem(_id, _context);
+			ImGui::SeparatorText("Rendering");
+			for (const char* _id : { "Sprite Editor", "Shader Editor" }) Commands::MenuItem(_id, _context);
+			ImGui::SeparatorText("Physics");
+			Commands::MenuItem("Shape Editor", _context);
+			ImGui::SeparatorText("Gameplay");
+			for (const char* _id : { "Input Mapping Editor", "Gameplay Tags" }) Commands::MenuItem(_id, _context);
+			ImGui::SeparatorText("Networking");
+			Commands::MenuItem("Network", _context);
+			ImGui::SeparatorText("Development");
+			for (const char* _id : { "Open Solution", "Command Palette" }) Commands::MenuItem(_id, _context);
 			DrawEditorPluginMenus(_context);	// items of the plugins' editor code (Plugins/<Name>/Source/Editor)
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("View"))
+		{
+			_viewMenu();
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Actor"))
+		{
+			_actorMenu();
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Assets"))
+		{
+			DrawAssetsMenu(_context);
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Build"))
+		{
+			ImGui::SeparatorText("Compilation");
+			for (const char* _id : { "Compile", "Open Solution" }) Commands::MenuItem(_id, _context);
+			ImGui::SeparatorText("Packaging");
+			for (const char* _id : { "Package Game", "Open Package Folder" }) Commands::MenuItem(_id, _context);
+			ImGui::SeparatorText("Build Output");
+			if (IsCompiling())
+			{
+				EditorUI::Spinner();
+				ImGui::SameLine(0.f, 6.f);
+				ImGui::TextUnformatted(Commands::Find("Compile")->label(_context).c_str());
+			}
+			else if (FailedBuildErrors() >= 0) EditorUI::Status(NotifyType::Error, "Last build failed (%d errors)", FailedBuildErrors());
+			else ImGui::TextDisabled("No failed build");
+			PanelItem("Console");
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Debug"))
+		{
+			ImGui::SeparatorText("Play Mode");
+			for (const char* _id : { "Play / Stop", "Pause / Resume", "Next Frame" }) Commands::MenuItem(_id, _context);
+			ImGui::SeparatorText("Debugging");
+			PanelItem("Console");
+			for (const char* _id : { "Profiler", "Input Debugger", "Network" }) Commands::MenuItem(_id, _context);
+			ImGui::SeparatorText("Visualization");
+			Commands::MenuItem("Show Navigation", _context);
+			ImGui::SeparatorText("Diagnostics");
+			FolderItem("Open Logs Folder", "Saved/Logs", "The log files of the editor and the game (Saved/Logs).");
+			FolderItem("Open Crash Reports Folder", "Saved/Crashes", "One folder per crash of the editor (Saved/Crashes).");
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Help"))
+		{
+			if (ImGui::MenuItem("Keyboard Shortcuts")) _context.OpenSettings(false, "Shortcuts");
+			EditorUI::Tooltip("Every shortcut of the editor, and where to change them (Settings > Shortcuts).");
+			Commands::MenuItem("Command Palette", _context);
+			ImGui::SeparatorText("Online");
+			if (ImGui::MenuItem("GitHub Repository")) OpenUrl(REPOSITORY_URL);
+			EditorUI::Tooltip("The source of KrampusEngine on GitHub (opens the browser).");
+			if (ImGui::MenuItem("Report an Issue")) OpenUrl(ISSUES_URL);
+			EditorUI::Tooltip("A new issue on the GitHub repository (opens the browser).");
+			ImGui::SeparatorText("Diagnostics");
+			FolderItem("Crash Reports", "Saved/Crashes", "One folder per crash of the editor (Saved/Crashes): attach it to an issue.");
 			ImGui::Separator();
-			ImGui::MenuItem("Show Navigation", Shortcuts::Text("Show Navigation").c_str(), &NavigationSystem::showNavigation);
+			if (ImGui::MenuItem("About KrampusEngine")) aboutRequested = true;
+			EditorUI::Tooltip("Versions of the engine and of its libraries.");
 			ImGui::EndMenu();
 		}
 
 		if (ImGui::BeginMenu("Settings"))
 		{
-			const std::vector<SettingsSection*>& _sections = _context.engine->GetSettings().GetSections();
-			for (size_t _i = 0; _i < _sections.size(); ++_i)
-			{
-				if (!ImGui::MenuItem(_sections[_i]->Title())) continue;
-				_context.settingsOpen = true;
-				_context.settingsPage = static_cast<int>(_i);
-			}
-			ImGui::Separator();
-			if (ImGui::MenuItem("Editor"))
-			{
-				_context.settingsOpen = true;
-				_context.settingsPage = static_cast<int>(_sections.size());
-			}
-			if (ImGui::MenuItem("Shortcuts"))
-			{
-				_context.settingsOpen = true;
-				_context.settingsPage = static_cast<int>(_sections.size()) + 1;
-			}
-			if (ImGui::MenuItem("Colors"))
-			{
-				_context.settingsOpen = true;
-				_context.settingsPage = static_cast<int>(_sections.size()) + 2;
-			}
-			ImGui::Separator();
-			if (ImGui::MenuItem("Level"))
-			{
-				_context.settingsOpen = true;
-				_context.settingsPage = static_cast<int>(_sections.size()) + 3;
-			}
+			// Every page of the two windows (SettingsPages.h): the window opens on it.
+			ImGui::SeparatorText("Project Settings");
+			for (const char* _page : SettingsPages::PROJECT)
+				if (ImGui::MenuItem(_page)) _context.OpenSettings(true, _page);
+			ImGui::SeparatorText("Editor Preferences");
+			for (const char* _page : SettingsPages::EDITOR)
+				if (ImGui::MenuItem(_page)) _context.OpenSettings(false, _page);
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Plugins"))
+		{
+			Commands::MenuItem("Plugins", _context);
+			ImGui::SeparatorText("Loaded");
+			const std::vector<PluginInfo>& _plugins = PluginManager::GetPlugins();
+			for (const PluginInfo& _plugin : _plugins) ImGui::TextDisabled("%s  %s", _plugin.name.c_str(), _plugin.version.c_str());
+			if (_plugins.empty()) ImGui::TextDisabled("No plugin compiled in");
+			DrawEditorPluginMenus(_context);
 			ImGui::EndMenu();
 		}
 
 		// One Play / Stop button, centered: green to start, Play color to stop.
 		{
-			const std::string _play = std::string(EditorTheme::Symbol("\xE2\x96\xB6  ", "")) + "Play";	// play triangle
-			const std::string _stop = std::string(EditorTheme::Symbol("\xE2\x96\xA0  ", "")) + "Stop";	// square
+			const std::string _play = Icons::Label(Icons::Play, "Play");
+			const std::string _stop = Icons::Label(Icons::Stop, "Stop");
 			const float _width = std::max(ImGui::CalcTextSize(_play.c_str()).x, ImGui::CalcTextSize(_stop.c_str()).x) + ImGui::GetStyle().FramePadding.x * 4.f;
-			ImGui::SetCursorPosX((ImGui::GetWindowWidth() - _width) * 0.5f);
+			ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX() + 16.f, (ImGui::GetWindowWidth() - _width) * 0.5f));
 
 			const ImVec4 _color = _context.playing ? _playColor : EditorTheme::Get(EditorTheme::Custom::PlayButton);
 			ImGui::PushStyleColor(ImGuiCol_Button, _color);
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(std::min(1.f, _color.x * 1.15f), std::min(1.f, _color.y * 1.15f), std::min(1.f, _color.z * 1.15f), 1.f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(_color.x * 0.85f, _color.y * 0.85f, _color.z * 0.85f, 1.f));
 			ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
-			if (ImGui::Button(_context.playing ? _stop.c_str() : _play.c_str(), ImVec2(_width, 0.f)))
-			{
-				if (_context.playing) Stop(_context);
-				else Play(_context);
-			}
+			Commands::Button("Play / Stop", _context, _context.playing ? _stop.c_str() : _play.c_str(), ImVec2(_width, 0.f));
 			ImGui::PopStyleColor(4);
-			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip(_context.playing ? "Stop the game and go back to the scene as it was before Play (%s)" : "Run the scene (%s). Stop brings it back as it was.", Shortcuts::Text("Play / Stop").c_str());
 
 			// Pause and Next Frame, only in Play (after Play: the centered button does not move).
 			if (_context.playing)
@@ -367,16 +484,10 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 				const bool _paused = _context.engine->IsGamePaused();
 				ImGui::SameLine();
 				if (_paused) ImGui::PushStyleColor(ImGuiCol_Button, _playColor);
-				if (ImGui::Button(_paused ? "Resume" : "Pause"))
-					TogglePause(_context);
+				Commands::Button("Pause / Resume", _context, Icons::Label(Icons::Pause, _paused ? "Resume" : "Pause").c_str());
 				if (_paused) ImGui::PopStyleColor();
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip(_paused ? "Run the game again (%s)" : "Freeze the game where it is: nothing moves, no timers, the scene can be looked at (%s)", Shortcuts::Text("Pause / Resume").c_str());
 				ImGui::SameLine();
-				if (ImGui::Button("Next Frame"))
-					StepFrame(_context);
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("Pause the game and run exactly one frame of it (%s)", Shortcuts::Text("Next Frame").c_str());
+				Commands::Button("Next Frame", _context, Icons::Label(Icons::NextFrame, "Next Frame").c_str());
 			}
 		}
 
@@ -386,31 +497,73 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s%s", _context.scenePath.empty() ? "Not saved yet (File > Save Scene As)" : _context.scenePath.generic_string().c_str(), _context.SceneDirty() ? "\nUnsaved changes" : "");
 
-		ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 16.f, ImGui::GetWindowWidth() - 270.f));
-		ImGui::BeginDisabled(IsCompiling());
-		if (ImGui::Button(IsCompiling() ? (IsShipping() ? "Packaging..." : "Compiling...") : "Compile", ImVec2(100.f, 0.f)))
-			StartCompile();
-		ImGui::EndDisabled();
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-			ImGui::SetTooltip("Builds the game (EditorModule). When it is done the editor reloads it by itself, with your scene.");
+		ImGui::SameLine(0.f, 8.f);
+		Commands::Button("Save Scene", _context, Icons::Label(Icons::Save, "Save").c_str());
+
+		// Right: Compile (its label says a build is running or how the last one failed) and the other builds behind the arrow.
+		const EditorCommand* _compile = Commands::Find("Compile");
+		const std::string _compileLabel = Icons::Label(Icons::Compile, _compile->label(_context));
+		const ImGuiStyle& _style = ImGui::GetStyle();
+		const float _compileWidth = std::max(100.f, ImGui::CalcTextSize(_compileLabel.c_str()).x + _style.FramePadding.x * 2.f);
+		const float _right = _compileWidth + _style.ItemSpacing.x + ImGui::GetFrameHeight() + _style.WindowPadding.x;
+		ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 16.f, ImGui::GetWindowWidth() - _right));
+		const bool _failed = FailedBuildErrors() >= 0 && !IsCompiling();
+		if (_failed) ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::Get(EditorTheme::Custom::ConsoleError));
+		Commands::Button("Compile", _context, _compileLabel.c_str(), ImVec2(_compileWidth, 0.f));
+		if (_failed) ImGui::PopStyleColor();
 		ImGui::SameLine();
-		if (ImGui::Button("Open Solution"))
-			OpenSolution();
-		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Open the Visual Studio solution. Build EditorModule there (Ctrl+B): the editor reloads the game by itself.");
+		if (ImGui::ArrowButton("##BuildMenu", ImGuiDir_Down)) ImGui::OpenPopup("##BuildMenuPopup");
+		EditorUI::Tooltip("More builds: Package Game, Open Package Folder, Open Solution.");
+		if (ImGui::BeginPopup("##BuildMenuPopup"))
+		{
+			Commands::MenuItem("Package Game", _context);
+			Commands::MenuItem("Open Package Folder", _context);
+			ImGui::Separator();
+			Commands::MenuItem("Open Solution", _context);
+			ImGui::EndPopup();
+		}
 		ImGui::EndMainMenuBar();
 	}
 	ImGui::PopStyleColor();
 
-	if (Shortcuts::Pressed("Save Scene") && !CurveEditorFocused() && !InputMappingEditorFocused())	// in those editors it saves what they edit
+	// The Save Scene key itself is a command (EditorCommands.cpp), which cannot run in Play: say why here.
+	if (_context.playing && Shortcuts::Pressed("Save Scene") && !CurveEditorFocused() && !InputMappingEditorFocused())
+		LOG_WARNING("Editor: stop Play before saving the scene");
+
+	if (std::exchange(aboutRequested, false)) ImGui::OpenPopup("About KrampusEngine");
+	if (ImGui::BeginPopupModal("About KrampusEngine", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 	{
-		if (_context.playing) LOG_WARNING("Editor: stop Play before saving the scene");
-		else if (_context.scenePath.empty()) _openSaveAs = true;
-		else SaveScene(_context, _context.scenePath);
+		const std::filesystem::path _project = PluginFiles::ProjectFile();
+		ImGui::Text("Krampus Engine %s", ProjectFile::ENGINE_VERSION);
+		ImGui::TextDisabled("2D engine and editor, C++20, Windows");
+		ImGui::Separator();
+		ImGui::Text("Project: %s", _project.empty() ? "none" : _project.stem().string().c_str());
+#if defined(SHIP)
+		ImGui::Text("Build: Ship");
+#elif defined(DEBUG)
+		ImGui::Text("Build: Debug");
+#else
+		ImGui::Text("Build: Release");
+#endif
+		ImGui::SeparatorText("Libraries");
+		const b2Version _box2d = b2GetVersion();
+		ImGui::Text("SFML %d.%d.%d", SFML_VERSION_MAJOR, SFML_VERSION_MINOR, SFML_VERSION_PATCH);
+		ImGui::Text("Box2D %d.%d.%d", _box2d.major, _box2d.minor, _box2d.revision);
+		ImGui::Text("Dear ImGui %s", IMGUI_VERSION);
+		ImGui::Text("Steamworks SDK");
+		ImGui::Separator();
+		if (ImGui::Button("GitHub Repository")) OpenUrl(REPOSITORY_URL);
+		EditorUI::Tooltip(REPOSITORY_URL);
+		ImGui::SameLine();
+		if (ImGui::Button("Close") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
 	}
 
-	if (_openSaveAs)
+	if (_context.saveAsRequested)
+	{
+		_context.saveAsRequested = false;
 		ImGui::OpenPopup("Save Scene As");
+	}
 
 	if (ImGui::BeginPopupModal("Save Scene As", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 	{
@@ -425,8 +578,8 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 		const std::filesystem::path _target = SCENES_DIRECTORY / (_name + Scene::EXTENSION);
 		std::error_code _error;
 		const bool _exists = _valid && std::filesystem::exists(_target, _error) && _target != _context.scenePath;
-		if (!_name.empty() && !_valid) ImGui::TextColored(ImVec4(1.f, 0.5f, 0.3f, 1.f), "A file name cannot contain \\ / : * ? \" < > |");
-		if (_exists) ImGui::TextColored(ImVec4(1.f, 0.8f, 0.3f, 1.f), "A scene named \"%s\" exists: it will be replaced", _name.c_str());
+		if (!_name.empty() && !_valid) EditorUI::Status(NotifyType::Error, "A file name cannot contain \\ / : * ? \" < > |");
+		if (_exists) EditorUI::Status(NotifyType::Warning, "A scene named \"%s\" exists: it will be replaced", _name.c_str());
 
 		ImGui::BeginDisabled(!_valid);
 		if (ImGui::Button(_exists ? "Replace" : "Save"))
@@ -496,7 +649,7 @@ void Krampus::DrawMainMenuBar(EditorContext& _context)
 		}
 		ImGui::SameLine();
 		if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-		if (IsCompiling()) ImGui::TextColored(ImVec4(1.f, 0.8f, 0.3f, 1.f), "A build is running: it goes on without the editor");
+		if (IsCompiling()) EditorUI::Status(NotifyType::Warning, "A build is running: it goes on without the editor");
 		ImGui::EndPopup();
 	}
 }
@@ -541,10 +694,12 @@ void Krampus::DrawStatusBar(EditorContext& _context)
 		const std::string _build = IsCompiling() ? (IsShipping() ? "Packaging..." : "Compiling...") : "";
 		char _fps[32];
 		std::snprintf(_fps, sizeof(_fps), "%.0f FPS", ImGui::GetIO().Framerate);
-		const float _right = ImGui::CalcTextSize(_fps).x + (_build.empty() ? 0.f : ImGui::CalcTextSize(_build.c_str()).x + 30.f) + ImGui::GetStyle().WindowPadding.x * 2.f + ImGui::GetStyle().ItemSpacing.x * 2.f;
+		const float _right = ImGui::CalcTextSize(_fps).x + (_build.empty() ? 0.f : ImGui::CalcTextSize(_build.c_str()).x + ImGui::GetTextLineHeight() + 36.f) + ImGui::GetStyle().WindowPadding.x * 2.f + ImGui::GetStyle().ItemSpacing.x * 2.f;
 		ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 20.f, ImGui::GetWindowWidth() - _right));
 		if (!_build.empty())
 		{
+			EditorUI::Spinner();
+			ImGui::SameLine(0.f, 6.f);
 			ImGui::TextColored(_warning, "%s", _build.c_str());
 			ImGui::SameLine(0.f, 30.f);
 		}

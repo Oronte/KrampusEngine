@@ -1,4 +1,7 @@
 #include "EditorTheme.h"
+#include "EditorIcons.h"
+#include "Utilities/System/AtomicFile.h"
+#include <sstream>
 #include "EditorContext.h"
 #include "EditorWidgets.h"
 #include "Core/CoreMinimal.h"
@@ -54,11 +57,15 @@ namespace
 		{ "Viewport: hover",		ImVec4(1.f, 1.f, 1.f, 0.55f),			ImVec4(1.f, 1.f, 1.f, 0.55f), "Viewport: outline of the actor under the mouse (the selection uses the accent color)." },
 		{ "Viewport: guides",	Rgb(0xF2477A),							Rgb(0xF2477A), "Viewport: smart guides, snapping marks and distances shown while moving." },
 		{ "Viewport: measure",	Rgb(0xF5C542),							Rgb(0xF5C542), "Viewport: the lines and labels of the measuring tool." },
+		{ "Notification: success", Rgb(0x6BCB77),						Rgb(0x6BCB77), "Text of the notifications of something that worked (Scene saved, Compile OK, Package ready)." },
+		{ "Outliner: folder",	Rgb(0xD9A441),							Rgb(0xD9A441), "World Outliner: the folders that have no color of their own (right click on a folder > Set Folder Color)." },
+		{ "Outliner: search match", Rgb(0xF5C542),						Rgb(0xB07D00), "World Outliner: the letters of a name that the search found." },
 	} };
 
 	std::array<ImVec4, CUSTOM_COUNT> customColors;
 	bool customReady = false;
-	bool symbolsLoaded = false;	// the font has the Segoe UI Symbol glyphs (play triangle, square...)
+	bool iconsLoaded = false;	// the font has the icons of EditorIcons.h (Segoe Fluent Icons or Segoe MDL2 Assets merged in)
+	bool symbolsLoaded = false;	// the font has the Segoe UI Symbol glyphs (EditorTheme::Symbol)
 
 	void EnsureCustom()
 	{
@@ -255,12 +262,17 @@ void EditorTheme::LoadFonts(const float& _scale)
 	ImGuiIO& _io = ImGui::GetIO();
 	_io.Fonts->Clear();
 	_io.FontGlobalScale = 1.f;	// the font is made at the right size instead: a scaled one is blurry
+	iconsLoaded = false;
 	symbolsLoaded = false;
 
 	const float _size = std::round(16.f * _scale);
 	const std::filesystem::path _fonts = "C:/Windows/Fonts";
 	const std::filesystem::path _text = _fonts / "segoeui.ttf";
 	const std::filesystem::path _symbols = _fonts / "seguisym.ttf";
+	// Windows 11 has Segoe Fluent Icons, Windows 10 Segoe MDL2 Assets: the same code points (EditorIcons.h).
+	std::filesystem::path _icons = _fonts / "SegoeIcons.ttf";
+	std::error_code _iconError;
+	if (!std::filesystem::exists(_icons, _iconError)) _icons = _fonts / "segmdl2.ttf";
 
 	std::error_code _error;
 	ImFont* _font = nullptr;
@@ -280,6 +292,17 @@ void EditorTheme::LoadFonts(const float& _scale)
 			_merge.OversampleV = 1;
 			symbolsLoaded = _io.Fonts->AddFontFromFileTTF(_symbols.string().c_str(), _size, &_merge, SYMBOL_RANGES) != nullptr;
 		}
+		if (_font && std::filesystem::exists(_icons, _error))
+		{
+			static const ImWchar ICON_RANGES[] = { 0xE700, 0xF8FF, 0 };	// the private use area: icons only
+			ImFontConfig _merge;
+			_merge.MergeMode = true;
+			_merge.OversampleH = 2;
+			_merge.OversampleV = 1;
+			_merge.GlyphMinAdvanceX = _size;					// every icon as wide: buttons and columns line up
+			_merge.GlyphOffset = ImVec2(0.f, std::round(_size * 0.12f));	// the icons sit on the text's middle, not above it
+			iconsLoaded = _io.Fonts->AddFontFromFileTTF(_icons.string().c_str(), std::round(_size * 0.9f), &_merge, ICON_RANGES) != nullptr;
+		}
 	}
 	if (!_font)
 	{
@@ -296,6 +319,71 @@ void EditorTheme::LoadFonts(const float& _scale)
 const char* EditorTheme::Symbol(const char* _symbol, const char* _fallback)
 {
 	return symbolsLoaded ? _symbol : _fallback;
+}
+
+const char* Icons::Get(const char* _icon, const char* _fallback)
+{
+	return iconsLoaded ? _icon : _fallback;
+}
+
+const char* Icons::Find(const std::string& _name)
+{
+	static const std::pair<const char*, const char*> _icons[] =
+	{
+		{ "Play", Icons::Play },
+		{ "Stop", Icons::Stop },
+		{ "Pause", Icons::Pause },
+		{ "NextFrame", Icons::NextFrame },
+		{ "Save", Icons::Save },
+		{ "Compile", Icons::Compile },
+		{ "Package", Icons::Package },
+		{ "Code", Icons::Code },
+		{ "Folder", Icons::Folder },
+		{ "Settings", Icons::Settings },
+		{ "Search", Icons::Search },
+		{ "Clear", Icons::Clear },
+		{ "Select", Icons::Select },
+		{ "Transform", Icons::Transform },
+		{ "Move", Icons::Move },
+		{ "Rotate", Icons::Rotate },
+		{ "Scale", Icons::Scale },
+		{ "Pivot", Icons::Pivot },
+		{ "Grid", Icons::Grid },
+		{ "ObjectSnap", Icons::ObjectSnap },
+		{ "Guides", Icons::Guides },
+		{ "Show", Icons::Show },
+		{ "Hidden", Icons::Hidden },
+		{ "Isolate", Icons::Isolate },
+		{ "PixelPerfect", Icons::PixelPerfect },
+		{ "Measure", Icons::Measure },
+		{ "Focus", Icons::Focus },
+		{ "Bookmark", Icons::Bookmark },
+		{ "Resolution", Icons::Resolution },
+		{ "Immersive", Icons::Immersive },
+		{ "Lock", Icons::Lock },
+		{ "Unlock", Icons::Unlock },
+		{ "Actor", Icons::Actor },
+		{ "Camera", Icons::Camera },
+		{ "Light", Icons::Light },
+		{ "Sound", Icons::Sound },
+		{ "Effect", Icons::Effect },
+		{ "Sprite", Icons::Sprite },
+		{ "Spawn", Icons::Spawn },
+		{ "Star", Icons::Star },
+		{ "Info", Icons::Info },
+		{ "Success", Icons::Success },
+		{ "Warning", Icons::Warning },
+		{ "Error", Icons::Error },
+	};
+	if (!iconsLoaded) return "";
+	for (const auto& [_key, _icon] : _icons)
+		if (_name == _key) return _icon;
+	return "";
+}
+
+std::string Icons::Label(const char* _icon, const std::string& _text)
+{
+	return iconsLoaded ? std::string(_icon) + "  " + _text : _text;
 }
 
 void EditorTheme::Load()
@@ -373,8 +461,7 @@ bool EditorTheme::Save()
 	std::error_code _error;
 	std::filesystem::create_directories(GetPath().parent_path(), _error);
 
-	std::ofstream _file(GetPath(), std::ios::trunc);
-	if (!_file.is_open()) return false;
+	std::ostringstream _file;
 
 	_file << "# Colors of the editor, edited in Settings > Colors. Format: name = r, g, b, a (0 to 1).\n";
 	_file << "Version = " << THEME_VERSION << "\n";
@@ -383,7 +470,7 @@ bool EditorTheme::Save()
 		_file << ImGui::GetStyleColorName(_i) << " = " << Format(_style.Colors[_i]) << "\n";
 	for (int _i = 0; _i < CUSTOM_COUNT; ++_i)
 		_file << customInfos[_i].name << " = " << Format(customColors[_i]) << "\n";
-	return _file.good();
+	return WriteFileAtomic(GetPath(), _file.str());	// a crash while saving keeps the old file
 }
 
 bool EditorTheme::DrawSettingsPage()
@@ -403,15 +490,14 @@ bool EditorTheme::DrawSettingsPage()
 	ImGui::SameLine();
 	if (ImGui::Button("ImGui Dark"))	{ ImGui::StyleColorsDark(); ResetCustom(); customColors[static_cast<int>(Custom::Background)] = customInfos[0].legacyColor; _changed = true; }
 	ImGui::SameLine();
-	if (ImGui::Button("Light"))			{ ImGui::StyleColorsLight(); ResetCustom(); customColors[static_cast<int>(Custom::Background)] = Rgb(0xC9CBD0); customColors[static_cast<int>(Custom::ConsoleMessage)] = Rgb(0x1A1A1A); _changed = true; }
+	if (ImGui::Button("Light"))			{ ImGui::StyleColorsLight(); ResetCustom(); customColors[static_cast<int>(Custom::Background)] = Rgb(0xC9CBD0); customColors[static_cast<int>(Custom::ConsoleMessage)] = Rgb(0x1A1A1A); customColors[static_cast<int>(Custom::NotifySuccess)] = Rgb(0x2E8B3E); _changed = true; }
 	ImGui::SameLine();
 	if (ImGui::Button("Classic"))		{ ImGui::StyleColorsClassic(); ResetCustom(); _changed = true; }
 	if (ImGui::IsItemHovered()) ImGui::SetTooltip("Each preset changes every color, the Console and gizmo ones too. Krampus Dark is the default.");
 
 	static char filter[64] = "";
 	ImGui::SetNextItemWidth(220.f);
-	ImGui::InputTextWithHint("##colorFilter", "Search a color...", filter, sizeof(filter));
-	EditorUI::Tooltip("Shows only the colors whose name contains this text.");
+	EditorUI::SearchField("##colorFilter", "Search a color...", filter, sizeof(filter), "Shows only the colors whose name contains this text.");
 	const std::string _needle = [&]()
 	{
 		std::string _s = filter;

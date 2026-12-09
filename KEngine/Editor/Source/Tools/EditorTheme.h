@@ -32,6 +32,9 @@ namespace Krampus
 			Hover,			// outline of the actor under the mouse in the Viewport
 			Guide,			// smart guides, snapping marks and distances in the Viewport
 			Measure,		// measuring tool of the Viewport
+			NotifySuccess,	// text of the notifications of something that worked (Scene saved, Compile OK)
+			OutlinerFolder,	// the folders of the World Outliner that have no color of their own
+			OutlinerMatch,	// the letters of a name that the World Outliner search found
 			Count
 		};
 
@@ -52,12 +55,12 @@ namespace Krampus
 		void ApplyStyle(const float& _scale);
 
 		/// <summary>
-		/// Loads the font of the editor (Segoe UI, with the symbols of Segoe UI Symbol) at this interface scale: sharp at any size,
+		/// Loads the font of the editor (Segoe UI, with the icons of EditorIcons.h) at this interface scale: sharp at any size,
 		/// unlike a scaled bitmap font. Falls back on the ImGui font when Windows has none. Call it between two frames.
 		/// </summary>
 		void LoadFonts(const float& _scale);
 
-		/// <returns>_symbol (UTF-8, such as a play triangle) when the font has the symbols, else _fallback.</returns>
+		/// <returns>_symbol (UTF-8 from Segoe UI Symbol) when the font has it, else _fallback. New code: Icons::Get (EditorIcons.h).</returns>
 		const char* Symbol(const char* _symbol, const char* _fallback);
 
 		/// <returns>A color the editor draws itself.</returns>

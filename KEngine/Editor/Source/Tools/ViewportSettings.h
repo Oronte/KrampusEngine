@@ -130,11 +130,5 @@ namespace Krampus
 		KTOOLTIP(customHeight, "Height of the Custom resolution, in pixels.");
 		KTOOLTIP(showSafeArea, "Resolution preview: the safe area (90 % of the frame, where a TV never cuts).");
 
-		void ResetToDefaults() override
-		{
-			Engine* _engine = engine;
-			*this = ViewportSettings();	// the defaults are written once, above
-			engine = _engine;
-		}
 	};
 }

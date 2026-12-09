@@ -1,4 +1,6 @@
 #include "Shortcuts.h"
+#include "Utilities/System/AtomicFile.h"
+#include <sstream>
 #include "EditorWidgets.h"
 #include <imgui_internal.h>
 
@@ -141,6 +143,20 @@ void Shortcuts::Initialize()
 	_add("Paste",				"Scene",	{ ImGuiKey_V, true, false, false });
 	_add("Duplicate",			"Scene",	{ ImGuiKey_D, true, false, false });
 	_add("Rename Actor",		"Scene",	{ ImGuiKey_F2, false, false, false });
+	// The World Outliner, while it has the keyboard (it also answers Rename Actor, Delete Selection and Focus Selection).
+	_add("Outliner: Previous Row",	"Outliner",	{ ImGuiKey_UpArrow, false, false, false });
+	_add("Outliner: Next Row",		"Outliner",	{ ImGuiKey_DownArrow, false, false, false });
+	_add("Outliner: Extend Up",		"Outliner",	{ ImGuiKey_UpArrow, false, true, false });
+	_add("Outliner: Extend Down",	"Outliner",	{ ImGuiKey_DownArrow, false, true, false });
+	_add("Outliner: Collapse",		"Outliner",	{ ImGuiKey_LeftArrow, false, false, false });
+	_add("Outliner: Expand",		"Outliner",	{ ImGuiKey_RightArrow, false, false, false });
+	_add("Outliner: Select All",	"Outliner",	{ ImGuiKey_A, true, false, false });
+	_add("Outliner: Search",		"Outliner",	{ ImGuiKey_F, true, false, false });
+	_add("Outliner: New Folder",	"Outliner",	{ ImGuiKey_N, true, true, false });
+	// The Inspector, while it has the keyboard (the arrows: while its list of components has it).
+	_add("Inspector: Search",				"Inspector",	{ ImGuiKey_F, true, false, false });
+	_add("Inspector: Previous Component",	"Inspector",	{ ImGuiKey_UpArrow, false, false, false });
+	_add("Inspector: Next Component",		"Inspector",	{ ImGuiKey_DownArrow, false, false, false });
 	_add("Rename File",			"Content",	{ ImGuiKey_F2, false, false, false });
 	_add("Delete File",			"Content",	{ ImGuiKey_Delete, false, false, false });
 	// The Curve Editor also answers Save Scene, Undo, Redo, Copy, Paste, Delete Selection and Focus Selection while it has the focus.
@@ -200,14 +216,13 @@ bool Shortcuts::Save()
 	std::error_code _error;
 	std::filesystem::create_directories(FILE_PATH.parent_path(), _error);
 
-	std::ofstream _file(FILE_PATH, std::ios::trunc);
-	if (!_file) return false;
+	std::ostringstream _file;
 
 	_file << "# Keyboard shortcuts of the editor. Edited in Settings > Shortcuts. Only the keys that differ from the default are listed.\n";
 	for (const Action& _action : Actions())
 		if (!(_action.chord == _action.defaults))
 			_file << _action.id << " = " << _action.chord.ToString() << "\n";
-	return _file.good();
+	return WriteFileAtomic(FILE_PATH, _file.str());	// a crash while saving keeps the old file
 }
 
 void Shortcuts::DrawSettingsPage()
@@ -272,7 +287,7 @@ void Shortcuts::DrawSettingsPage()
 			// A conflict is shown while the shortcut is in use.
 			for (const Action& _other : Actions())
 				if (Conflicts(_action, _other))
-					ImGui::TextColored(ImVec4(1.f, 0.5f, 0.3f, 1.f), "same key as %s", _other.id.c_str());
+					EditorUI::Status(NotifyType::Warning, "same key as %s", _other.id.c_str());
 
 			ImGui::TableNextColumn();
 			const bool _reset = ImGui::SmallButton("Reset");

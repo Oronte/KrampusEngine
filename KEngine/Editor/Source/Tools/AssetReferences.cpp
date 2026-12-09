@@ -86,7 +86,7 @@ namespace
 		LevelManager* _levels = _context.engine->GetLevelManager();
 		_levels->SetNextChangeSilent();
 		_levels->SetLevel<SceneLevel>()->SetScenePath(_file);
-		_context.selected = nullptr;
+		_context.Select(nullptr);	// the whole selection: the level is replaced
 		_context.selectedWidget = nullptr;
 		return true;
 	}

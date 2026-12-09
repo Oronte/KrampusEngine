@@ -187,6 +187,9 @@ namespace Krampus
 		}
 
 		/// <summary>Text with a dark rounded box behind it, at _at (top left).</summary>
+		/// <returns>The header of a script class (Content/Scripts/**/<_className>.h), empty for an engine class.</returns>
+		std::filesystem::path ScriptOf(const std::string& _className);
+
 		/// <summary>In one of the Viewport popups: Escape closes it (ImGui only does it with keyboard navigation on).</summary>
 		void CloseOnEscape();
 		void Label(ImDrawList* _draw, const ImVec2& _at, const char* _text, const ImU32& _color = IM_COL32(255, 255, 255, 255), const float& _alpha = 1.f);

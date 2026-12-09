@@ -13,6 +13,22 @@ namespace Krampus::ContentInternal
 
 	inline constexpr const char* DRAG_CONTENT = DRAG_ASSET;
 
+	// The Assets menu of the menu bar (ContentMenu.cpp) and the Content browser: the browser copies what it shows each frame, the menu
+	// leaves requests that the browser does at its next frame (it owns the windows that ask for a name or a confirmation).
+	struct MenuRequests
+	{
+		int						createKind	= -1;	// index in NewAssetKinds
+		bool					newFolder	= false;
+		bool					newScript	= false;
+		bool					rename		= false;
+		bool					remove		= false;
+		std::filesystem::path	openFolder;
+		std::filesystem::path	selectFile;	// opens its folder and selects it (ShowInContentBrowser)
+	};
+	inline MenuRequests				g_menuRequests;
+	inline std::filesystem::path	g_shownFolder;
+	inline std::filesystem::path	g_selectedEntry;
+
 	// A move asked by a drop (tile or folder tree), done after the lists are drawn.
 	inline std::filesystem::path g_moveSource;
 	inline std::filesystem::path g_moveFolder;

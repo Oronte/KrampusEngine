@@ -31,7 +31,7 @@ namespace Krampus
 		static constexpr float MaxDeltaTime = 0.1f;	// A longer frame counts as this much game time (before timeScale)
 
 		ULongLong framesCount = 0;			// Total number of frames since program start
-		UInt maxFrameRate = 60;				// Frame rate cap (0 = unlimited)
+		UInt maxFrameRate = 0;				// Frame rate cap (0 = unlimited)
 		Float fps = 0.0f;					// Frames Per Seconds
 		Float smoothedFPS = 60.0f;			// Smoothed FPS for stable display
 

@@ -49,6 +49,7 @@ void Krampus::RegisterEngineClasses()
 	RegisterEffectClasses();
 	RegisterWidgetClasses();
 	RegisterFunctionClasses();
+	RegisterCategories();
 
 	// Every engine property has a tooltip (.Tooltip when it is added): the forgotten ones are listed. Script classes use KTOOLTIP.
 	std::string _missing;

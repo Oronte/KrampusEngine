@@ -146,8 +146,7 @@ namespace
 		static char _filter[64] = "";
 		if (ImGui::IsWindowAppearing()) { _filter[0] = 0; ImGui::SetKeyboardFocusHere(); }
 		ImGui::SetNextItemWidth(260.f);
-		ImGui::InputTextWithHint("##tagfilter", "Search a tag...", _filter, sizeof(_filter));
-		EditorUI::Tooltip("Types a part of a tag name to filter the list; a new valid name can be created at once.");
+		EditorUI::SearchField("##tagfilter", "Search a tag...", _filter, sizeof(_filter), "Types a part of a tag name to filter the list; a new valid name can be created at once.");
 
 		bool _done = false;
 

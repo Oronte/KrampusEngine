@@ -32,6 +32,9 @@ namespace Krampus
 		KPROPERTY_AS(String, newSceneTemplate, Scene) = "";			// scene copied by File > New Scene (empty: an empty scene)
 		KPROPERTY_RANGE(Int, autoSaveMinutes, 0, 60) = 5;			// 0: no autosave
 		KPROPERTY(Bool, reopenLastScene) = true;					// the editor starts on the last scene opened
+		KPROPERTY(Bool, uiAnimations) = true;						// short transitions of the interface (tooltips, palette, notifications...)
+		KPROPERTY_RANGE(Float, uiAnimationSpeed, 0.25f, 4.f) = 1.f;	// 2: twice as fast
+		KPROPERTY(Bool, reducedMotion) = false;						// no sliding or moving, fades kept
 
 		// Console filters (the check boxes at the top of the Console), kept from one session to the next.
 		KPROPERTY(Bool, consoleShowVerbose) = true;		// Verbose and VeryVerbose
@@ -42,6 +45,13 @@ namespace Krampus
 		KPROPERTY(Bool, consoleShowSource) = false;		// the "(File : ... | Func : ... | Line : ...)" end of each line
 
 		KTOOLTIP(uiScale, "Size of the whole interface (text, buttons, panels). Applied when the slider is let go.");
+		KMETA(uiScale, .Applied(::Krampus::SettingApply::OnRelease).Keywords("dpi zoom size font"));
+		KTOOLTIP(uiAnimations, "Short transitions of the interface: tooltips, Command palette and notifications fade in. Off: everything appears at once. Actions never wait for an animation.");
+		KTOOLTIP(uiAnimationSpeed, "Speed of the interface transitions: 2 is twice as fast, 0.5 twice as slow.");
+		KTOOLTIP(reducedMotion, "Nothing of the interface slides or moves (the notifications appear in place). Fades and color changes are kept.");
+		KMETA(uiAnimations, .Category("Animations").Keywords("motion transition gamefeel"));
+		KMETA(uiAnimationSpeed, .Category("Animations").Keywords("motion transition duration"));
+		KMETA(reducedMotion, .Category("Animations").Keywords("motion accessibility slide"));
 		KTOOLTIP(showGizmo, "Shows the move / rotate / scale handles on the selected object in the Viewport.");
 		KTOOLTIP(gizmoSize, "Length of the gizmo arrows, in screen pixels.");
 		KTOOLTIP(showBillboards, "Shows the icons of the BillboardComponents (lights, sounds, logic...) in the Viewport. Never shown in the game.");
@@ -63,30 +73,6 @@ namespace Krampus
 		KTOOLTIP(consoleShowErrors, "Console filter: errors and fatal errors.");
 		KTOOLTIP(consoleShowSource, "Console: shows where each line was written in the code (File, Func, Line).");
 
-		void ResetToDefaults() override
-		{
-			uiScale = 1.0f;
-			showGizmo = true;
-			gizmoSize = 70.f;
-			showBillboards = true;
-			throwCamera = true;
-			smoothCamera = true;
-			showGrid = true;
-			snapToGrid = false;
-			gridSize = 32;
-			showNavigation = false;
-			consoleMaxLines = 2000;
-			autoScrollConsole = true;
-			newSceneTemplate.clear();
-			autoSaveMinutes = 5;
-			reopenLastScene = true;
-			consoleShowVerbose = true;
-			consoleShowLog = true;
-			consoleShowMessages = true;
-			consoleShowWarnings = true;
-			consoleShowErrors = true;
-			consoleShowSource = false;
-		}
 
 		static std::filesystem::path GetPath()
 		{

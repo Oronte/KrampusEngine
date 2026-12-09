@@ -3,6 +3,16 @@
 #include "UI/Widgets/Widget.h"
 #include "GameFramework/Level.h"
 #include "Managers/TimerManager.h"
+#include <chrono>
+#include <random>
+
+template <typename Self, typename ComponentType>
+Krampus::SceneObject<Self, ComponentType>::SceneObject(Level* _level)
+	: level(_level)
+{
+	static std::mt19937_64 _random(std::random_device{ }() ^ static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+	do id = _random(); while (id == 0);	// 0 is never an object
+}
 
 template <typename Self, typename ComponentType>
 Krampus::Engine* Krampus::SceneObject<Self, ComponentType>::GetWorld() const

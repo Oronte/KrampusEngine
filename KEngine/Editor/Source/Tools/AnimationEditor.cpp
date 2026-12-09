@@ -784,7 +784,7 @@ namespace
 			state->playing = false;
 		}
 		if (!_texture && !_textureName.empty())
-			ImGui::TextColored(ImVec4(1.f, 0.6f, 0.3f, 1.f), "Could not load the picture %s", _textureName.c_str());
+			EditorUI::Status(NotifyType::Error, "Could not load the picture %s", _textureName.c_str());
 
 		UpdatePreview(*_target.clip);
 

@@ -355,5 +355,6 @@ void EditorLayer::NudgeSelection()
 	if (context.selectedWidget)
 		context.selectedWidget->Move(_offset);
 	else
-		for (Actor* _actor : context.SelectedRoots()) _actor->Move(_offset);	// the children follow
+		for (Actor* _actor : context.SelectedRoots())
+			if (!_actor->IsLockedInEditor()) _actor->Move(_offset);	// the children follow; a locked actor stays
 }
