@@ -5,15 +5,26 @@
 #include <vector>
 #include <functional>
 #include <filesystem>
+#include <imgui.h>
 
 // What the files InspectorPanel*.cpp share (one Inspector, split in several files to stay readable).
-namespace Krampus { class IShaded; }
+namespace Krampus { class IShaded; class InspectorSettings; }
 
 namespace Krampus::InspectorInternal
 {
 	enum class AssetKind { Texture, Font, Sound };
 
 	extern bool g_propertyEdited;				// set by DrawProperty, read by DrawObjectProperties
+	/// <returns>The Inspector's preferences (Settings > Editor > Inspector); their defaults outside the Inspector panel.</returns>
+	const InspectorSettings& InspectorPrefs();
+
+	// Motion (InspectorMotion.cpp): a fading highlight on what an action changed, a gliding scroll to a section.
+	void Flash(const std::string& _key);
+	void DrawFlash(const std::string& _key, const ImVec2& _min, const ImVec2& _max);
+	/// <summary>Brings the cursor's place to the top of the window (gliding when animations are on).</summary>
+	void ScrollHere();
+	/// <summary>Every frame, in the window ScrollHere was called in, after its content.</summary>
+	void UpdateScroll();
 	extern EditorContext* g_historyContext;		// set while the Inspector draws: its edits can be undone
 	extern bool g_recordEdits;					// false while an asset window draws an object that is not in the scene
 
@@ -32,6 +43,11 @@ namespace Krampus::InspectorInternal
 	bool DrawEventList(const PropertyInfo& _property, IGameObject& _owner, std::string& _text, bool _eventValue = false);
 	bool DrawInputBindings(const PropertyInfo& _property, IGameObject& _owner, std::string& _text, bool _messages = false);
 	bool DrawReferencePicker(const PropertyInfo& _property, IGameObject& _owner, std::string& _text);
+	/// <summary>One property of _object: its field, label, menu, validation; an edit is recorded and applied (InspectorPanel.cpp).</summary>
+	void DrawProperty(const PropertyInfo& _property, IGameObject& _object);
+	/// <summary>KPROPERTY(std::vector<...>): the list and its elements (InspectorArrays.cpp). _text is the list's value.</summary>
+	/// <returns>True when the list changed.</returns>
+	bool DrawArray(const PropertyInfo& _property, IGameObject& _object, std::string& _text, const char* _label, const bool& _locked);
 
 	// InspectorMaterial.cpp: the shader and its parameters of what is drawn, the first animation of an animated sprite.
 	void DrawMaterial(EditorContext& _context, IShaded& _shaded);
@@ -74,6 +90,10 @@ namespace Krampus::InspectorInternal
 	std::vector<std::string> DropExtensionsOf(const PropertyInfo& _property);
 	/// <returns>False when the values of a new object of its class cannot be read (Play, no level). References are left as they are.</returns>
 	bool ResetToDefaults(IGameObject& _object);
+	std::string ValueText(const PropertyValue& _value);
+	/// <summary>The right click menu of a property (InspectorPropertyMenu.cpp).</summary>
+	/// <returns>True when it changed _value.</returns>
+	bool DrawPropertyMenu(const PropertyInfo& _property, IGameObject& _object, PropertyValue& _value);
 	void DrawProperties(IGameObject& _object);
 	/// <returns>How many properties of _object the search finds (all of them without a search).</returns>
 	int CountMatches(IGameObject& _object);

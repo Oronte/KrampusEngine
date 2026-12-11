@@ -62,6 +62,26 @@ namespace Krampus::Icons
 	constexpr const char* Warning        = "\xEE\x9E\xBA";	// U+E7BA, warning
 	constexpr const char* Error          = "\xEE\x9E\x83";	// U+E783, error
 
+	// Console
+	constexpr const char* Filter         = "\xEE\x9C\x9C";	// U+E71C, filters
+	constexpr const char* Copy           = "\xEE\xA3\x88";	// U+E8C8, copy
+	constexpr const char* More           = "\xEE\x9C\x92";	// U+E712, more actions (overflow menu)
+	constexpr const char* Down           = "\xEE\x9D\x8B";	// U+E74B, go to the newest, auto-scroll
+	constexpr const char* Delete         = "\xEE\x9D\x8D";	// U+E74D, clear the Console
+	constexpr const char* List           = "\xEE\xA3\xBD";	// U+E8FD, view mode
+
+	// Content browser
+	constexpr const char* Back           = "\xEE\x9C\xAB";	// U+E72B, back in the history
+	constexpr const char* Forward        = "\xEE\x9C\xAA";	// U+E72A, forward in the history
+	constexpr const char* Up             = "\xEE\x9D\x8A";	// U+E74A, the parent folder
+	constexpr const char* Add            = "\xEE\x9C\x90";	// U+E710, add, create
+	constexpr const char* GridView       = "\xEF\x83\xA2";	// U+F0E2, tiles view
+	constexpr const char* Details        = "\xEE\xA2\xBC";	// U+E8BC, details view (columns)
+	constexpr const char* Sources        = "\xEE\xA2\xA0";	// U+E8A0, show the sources panel
+	constexpr const char* History        = "\xEE\xA0\x9C";	// U+E81C, the files opened lately
+	constexpr const char* Collection     = "\xEE\xA3\xB1";	// U+E8F1, a collection of assets
+	constexpr const char* Pin            = "\xEE\x9C\x98";	// U+E718, pin (the Content Drawer stays open)
+
 	/// <returns>_icon when the icon font is loaded, else _fallback (a short text such as "Grid").</returns>
 	const char* Get(const char* _icon, const char* _fallback);
 

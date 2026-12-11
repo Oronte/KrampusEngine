@@ -16,6 +16,8 @@
 //   };
 //   KEDITOR_PLUGIN(MyPluginEditor)
 //
+// Tools under a component in the Inspector (preview, live values...): InspectorTools::Register (InspectorTools.h) in OnStartup.
+//
 // Made when the editor starts (and after each hot reload), destroyed when it stops. See also PluginManager.h (runtime part).
 
 namespace Krampus

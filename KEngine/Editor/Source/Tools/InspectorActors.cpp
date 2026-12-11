@@ -20,6 +20,8 @@
 #include "InspectorInternal.h"
 #include "EditorIcons.h"
 #include "InspectorSearch.h"
+#include "InspectorTools.h"
+#include "InspectorSettings.h"
 #include <imgui_internal.h>
 #include "Shortcuts.h"
 
@@ -100,13 +102,15 @@ namespace
 				for (const auto& [_name, _value] : state.copiedValues)
 					for (const PropertyInfo* _property : _info->GetProperties())
 						if (_property->name == _name) _property->set(_target, _value);
+			Flash("section." + _class);
 		}
 		EditorUI::Tooltip(state.copiedClass.empty() ? "Copy the values of a component first." : state.copiedClass == _class ? "Puts the copied values here." : ("The copy is of a " + state.copiedClass + ".").c_str());
 		if (ImGui::MenuItem(("Reset to defaults" + _all).c_str()))
 		{
 			RecordEdit("Reset " + _class);
 			for (IGameObject* _target : _targets)
-				if (!ResetToDefaults(*_target)) { Notify("Reset needs edit mode (not while playing)", NotifyType::Warning); break; }
+				if (!ResetToDefaults(*_target)) { Notify("No default values known for " + _class, NotifyType::Warning); break; }
+			Flash("section." + _class);
 		}
 		EditorUI::Tooltip("Back to the values of a new component of this class (references are kept). Ctrl+Z undoes it.");
 		ImGui::Separator();
@@ -209,7 +213,7 @@ namespace
 		const auto _pick = [](const std::string& _id) { state.focus = _id; state.scrollTo = _id.empty() ? "#actor" : _id; };
 
 		const float _rowHeight = ImGui::GetFrameHeight();
-		const int _visibleRows = std::min(static_cast<int>(_ids.size()), 7);
+		const int _visibleRows = std::min(static_cast<int>(_ids.size()), static_cast<int>(InspectorPrefs().componentListRows));
 		ImGui::BeginChild("##componentList", ImVec2(0.f, _visibleRows * (_rowHeight + ImGui::GetStyle().ItemSpacing.y) + ImGui::GetStyle().WindowPadding.y * 2.f), ImGuiChildFlags_Borders);
 		if (ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput)
 		{
@@ -276,8 +280,11 @@ namespace
 				EditorUI::Tooltip("A value of this component has a problem: see under the property.");
 			}
 			const std::string _class = _component ? _id : ClassNameOf(_owner);
-			ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(_class.c_str()).x));
-			ImGui::TextDisabled("%s", _class.c_str());
+			if (InspectorPrefs().showCppNames)
+			{
+				ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(_class.c_str()).x));
+				ImGui::TextDisabled("%s", _class.c_str());
+			}
 			ImGui::PopID();
 		}
 		ImGui::EndChild();
@@ -290,11 +297,12 @@ namespace
 	{
 		const std::string _class = ClassNameOf(_component);
 		ImGui::PushID(_class.c_str());
-		if (state.scrollTo == _class) { ImGui::SetScrollHereY(0.f); state.scrollTo.clear(); }
+		if (state.scrollTo == _class) { ScrollHere(); Flash("section." + _class); state.scrollTo.clear(); }
 		const char* _icon = IconOfClass(_class);
 		if (g_search) ImGui::SetNextItemOpen(true);	// found by the search: open, under its own id (its state before is kept)
 		const std::string _title = std::string(_icon) + (*_icon ? "  " : "") + Reflection::ReadableName(_class) + "###section" + (g_search ? g_search->idSuffix : "");
 		const bool _open = ImGui::CollapsingHeader(_title.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+		DrawFlash("section." + _class, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 		if (const ClassInfo* _info = ClassRegistry::Find(_class); _info && !_info->description.empty()) EditorUI::Tooltip((_info->description + "\n\nC++ class: " + _class).c_str());
 		if (ImGui::BeginPopupContextItem())
 		{
@@ -306,14 +314,11 @@ namespace
 			if constexpr (std::is_base_of_v<Component, C>) g_peers = PeersOf(_class);
 			DrawProperties(_component);
 			g_peers.clear();
-			if (!g_search && !state.others.empty() && (dynamic_cast<IShaded*>(&_component) || _class.starts_with("Animation")))
-				ImGui::TextDisabled("Material and animation tools: select one actor.");
-			else if (!g_search)	// the extra tools of some classes: not while searching properties
+			// The tools of its class (InspectorTools: preview, live values, editors): one object at a time, not while searching.
+			if (!g_search && g_historyContext && InspectorPrefs().showComponentTools && InspectorTools::HasTools(_component))
 			{
-				if (_class.starts_with("Animation")) DrawStartAnimation(_component);
-				if (IShaded* _shaded = dynamic_cast<IShaded*>(&_component); _shaded && g_historyContext) DrawMaterial(*g_historyContext, *_shaded);
-				if (_class.starts_with("Animation") && ImGui::Button("Open Animation Editor", ImVec2(-1.f, 0.f))) OpenAnimationEditor();
-				if (_class == "AnimationComponentSM" && ImGui::Button("Open Animation Graph (transitions)", ImVec2(-1.f, 0.f))) OpenAnimationGraph();
+				if (state.others.empty()) InspectorTools::DrawFor(*g_historyContext, _component);
+				else ImGui::TextDisabled("Tools of this component (preview, material...): select one actor.");
 			}
 		}
 		ImGui::PopID();
@@ -325,7 +330,7 @@ namespace
 	{
 		if (g_search || state.showAll || state.focus.empty())
 		{
-			if (state.scrollTo == "#actor") { ImGui::SetScrollHereY(0.f); state.scrollTo.clear(); }
+			if (state.scrollTo == "#actor") { ScrollHere(); state.scrollTo.clear(); }
 			if (TransformMatches(_owner))
 			{
 				if (g_search) { ImGui::SetNextItemOpen(true); ++g_search->shown; }
@@ -403,27 +408,32 @@ namespace
 		state.search_.idSuffix = "#search";
 		g_search = state.search_.words.empty() ? nullptr : &state.search_;
 
-		const float _statusHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+		const bool _statusBar = InspectorPrefs().showStatusBar;
+		const float _statusHeight = _statusBar ? ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y : 0.f;
 		ImGui::BeginChild("##details", ImVec2(0.f, -_statusHeight));
 		DrawDetails(_owner, _owner.GetComponents(), _transformTitle, _toRemove);
+		UpdateScroll();
 		ImGui::EndChild();
 		const bool _searching = g_search != nullptr;
 		g_search = nullptr;
 
 		// Status bar: only what helps now.
-		ImGui::Separator();
-		const int _selected = std::max(1, static_cast<int>(_context.selection.size()));
-		ImGui::TextDisabled("%d selected", _selected);
-		if (_searching)
+		if (_statusBar)
 		{
-			ImGui::SameLine();
-			if (state.search_.shown == 0) EditorUI::Status(NotifyType::Warning, " no property matches");
-			else ImGui::TextDisabled(" |  %d match%s", state.search_.shown, state.search_.shown > 1 ? "es" : "");
-		}
-		if (_context.playing)
-		{
-			ImGui::SameLine();
-			ImGui::TextDisabled(" |  Play: changes are undone at Stop");
+			ImGui::Separator();
+			const int _selected = std::max(1, static_cast<int>(_context.selection.size()));
+			ImGui::TextDisabled("%d selected", _selected);
+			if (_searching)
+			{
+				ImGui::SameLine();
+				if (state.search_.shown == 0) EditorUI::Status(NotifyType::Warning, " no property matches");
+				else ImGui::TextDisabled(" |  %d match%s", state.search_.shown, state.search_.shown > 1 ? "es" : "");
+			}
+			if (_context.playing)
+			{
+				ImGui::SameLine();
+				ImGui::TextDisabled(" |  Play: changes are undone at Stop");
+			}
 		}
 
 		if (_toRemove)	// once nothing walks the list any more
@@ -459,6 +469,8 @@ namespace
 void Krampus::DrawInspectorPanel(EditorContext& _context)
 {
 	g_historyContext = &_context;
+	InspectorSettings* _prefs = _context.inspectorSettings;
+	if (_prefs) state.showAll = _prefs->showAllComponents;	// Show all is a preference: kept between sessions
 	if (ImGui::Begin("Inspector"))
 	{
 		if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && Shortcuts::Pressed("Inspector: Search")) state.focusSearch = true;
@@ -477,6 +489,11 @@ void Krampus::DrawInspectorPanel(EditorContext& _context)
 			ImGui::TextDisabled("Select an actor or a HUD widget in the World Outliner");
 	}
 	ImGui::End();
+	if (_prefs && _prefs->showAllComponents != state.showAll)
+	{
+		_prefs->showAllComponents = state.showAll;
+		if (_context.savePreferences) _context.savePreferences();
+	}
 	state.others.clear();	// raw pointers: never kept to the next frame
 	state.otherRoots.clear();
 	g_historyContext = nullptr;

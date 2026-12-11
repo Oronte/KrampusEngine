@@ -7,6 +7,7 @@
 #include <imgui.h>
 #include <algorithm>
 #include <cctype>
+#include <unordered_map>
 
 using namespace Krampus;
 
@@ -49,7 +50,18 @@ namespace Krampus::InspectorInternal
 		// Shapes, curves and scenes say it themselves (with what is used instead); a list of input contexts is several names.
 		const bool _own = _property.type == PropertyType::Texture || _property.type == PropertyType::Font || _property.type == PropertyType::Sound
 			|| _property.type == PropertyType::Asset;
-		return _own && !_value.empty() && FileOfAssetValue(_value, DropExtensionsOf(_property)).empty();
+		if (!_own || _value.empty()) return false;
+
+		// Asked every frame for each shown file property: the disk is checked again at most once a second per value.
+		struct Known { bool missing; double checked; };
+		static std::unordered_map<std::string, Known> s_known;	// plain data: nothing to release at unload
+		const double _now = ImGui::GetTime();
+		const std::string _key = std::to_string(static_cast<int>(_property.type)) + "|" + _value;
+		if (const auto _found = s_known.find(_key); _found != s_known.end() && _now - _found->second.checked < 1.0) return _found->second.missing;
+		if (s_known.size() > 512) s_known.clear();
+		const bool _missing = FileOfAssetValue(_value, DropExtensionsOf(_property)).empty();
+		s_known[_key] = Known{ _missing, _now };
+		return _missing;
 	}
 
 	bool DrawAssetMenuItems(const PropertyInfo& _property, std::string& _value)

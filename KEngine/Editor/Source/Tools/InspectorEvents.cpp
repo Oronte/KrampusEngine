@@ -481,7 +481,7 @@ namespace Krampus::InspectorInternal
 		ImGui::SameLine(0.f, _spacing);
 		ImGui::BeginDisabled(!g_historyContext || g_historyContext->playing || _property.readOnly);
 		if (_picking) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-		if (ImGui::Button((std::string(EditorTheme::Symbol("â", "P")) + "##pipette").c_str(), ImVec2(_arrow, _arrow)) && g_historyContext)
+		if (ImGui::Button((std::string(EditorTheme::Symbol("\xE2\x97\x8E", "P")) + "##pipette").c_str(), ImVec2(_arrow, _arrow)) && g_historyContext)
 		{
 			if (_picking) g_historyContext->actorPickKey.clear();
 			else
@@ -506,8 +506,7 @@ namespace Krampus::InspectorInternal
 		}
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Select it and show it in the Viewport");
-		ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
-		ImGui::TextUnformatted(Reflection::DisplayNameOf(_property).c_str());
+		DrawLabel(Reflection::DisplayNameOf(_property).c_str());	// nothing after "##" (an element of a list has no label)
 		ImGui::PopID();
 		return _changed;
 	}

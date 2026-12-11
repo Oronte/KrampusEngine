@@ -300,15 +300,31 @@ namespace
 		std::vector<const PropertyInfo*> _references;
 		if (const ClassInfo* _class = ClassRegistry::Find(_object.ClassName()))
 			for (const PropertyInfo* _property : _class->GetProperties())
-				if (_property->IsReference() && _property->getObject && _property->setObject)
+				if ((_property->IsReference() && _property->getObject && _property->setObject)
+					|| (_property->IsReferenceArray() && _property->getObjects && _property->setObjects))
 					_references.push_back(_property);
 		return _cache.emplace(std::type_index(typeid(_object)), std::move(_references)).first->second;
 	}
 
 	void Forget(IGameObject& _holder, IGameObject* _object, const Actor* _actor)
 	{
+		const auto _forgotten = [&](IGameObject* _target)
+		{
+			const Component* _component = _actor && _target ? dynamic_cast<const Component*>(_target) : nullptr;
+			return _target && (_target == _object || (_component && _component->GetOwner() == _actor));
+		};
 		for (const PropertyInfo* _property : ReferencesOf(_holder))
 		{
+			if (_property->IsReferenceArray())
+			{
+				// An array keeps its size: the destroyed target leaves nullptr in its place (a list of waypoints keeps its order).
+				std::vector<IGameObject*> _targets = _property->getObjects(&_holder);
+				bool _changed = false;
+				for (IGameObject*& _target : _targets)
+					if (_forgotten(_target)) { _target = nullptr; _changed = true; }
+				if (_changed) _property->setObjects(&_holder, _targets);
+				continue;
+			}
 			IGameObject* _target = _property->getObject(&_holder);
 			if (!_target) continue;
 			const Component* _component = _actor ? dynamic_cast<const Component*>(_target) : nullptr;
@@ -356,5 +372,98 @@ void Krampus::ForgetReferencesTo(Level* _level, IGameObject* _object)
 		Forget(*_widget, _object, _actor);
 		for (const std::unique_ptr<WidgetComponent>& _component : _widget->GetComponents())
 			Forget(*_component, _object, _actor);
+	}
+}
+
+// ---- Arrays: the text of a list and of its elements
+
+std::string Reflection::EncodeList(const std::vector<std::string>& _elements)
+{
+	std::string _text;
+	for (const std::string& _element : _elements)
+	{
+		for (const char _c : _element)
+		{
+			if (_c == '\\' || _c == ';') _text += '\\';
+			_text += _c;
+		}
+		_text += ';';
+	}
+	return _text;
+}
+
+std::vector<std::string> Reflection::DecodeList(const std::string& _text)
+{
+	std::vector<std::string> _elements;
+	std::string _current;
+	for (size_t _i = 0; _i < _text.size(); ++_i)
+	{
+		if (_text[_i] == '\\' && _i + 1 < _text.size()) _current += _text[++_i];
+		else if (_text[_i] == ';') { _elements.push_back(std::move(_current)); _current.clear(); }
+		else _current += _text[_i];
+	}
+	if (!_current.empty()) _elements.push_back(std::move(_current));	// a list written by hand without its last ';'
+	return _elements;
+}
+
+namespace
+{
+	std::string ExactFloat(const float& _value)
+	{
+		char _buffer[32];
+		std::snprintf(_buffer, sizeof(_buffer), "%.9g", _value);	// 9 digits: the same float back
+		return _buffer;
+	}
+
+	std::vector<float> FloatsOf(const std::string& _text)
+	{
+		std::vector<float> _numbers;
+		size_t _start = 0;
+		while (_start <= _text.size())
+		{
+			const size_t _end = std::min(_text.find(',', _start), _text.size());
+			_numbers.push_back(static_cast<float>(std::atof(_text.substr(_start, _end - _start).c_str())));
+			_start = _end + 1;
+		}
+		return _numbers;
+	}
+}
+
+std::string Reflection::ElementText(const PropertyValue& _value)
+{
+	return std::visit([](const auto& _v) -> std::string
+	{
+		using V = std::decay_t<decltype(_v)>;
+		if constexpr (std::is_same_v<V, bool>)				return _v ? "1" : "0";
+		else if constexpr (std::is_same_v<V, int>)			return std::to_string(_v);
+		else if constexpr (std::is_same_v<V, float>)		return ExactFloat(_v);
+		else if constexpr (std::is_same_v<V, std::string>)	return _v;
+		else if constexpr (std::is_same_v<V, FVector2>)		return ExactFloat(_v.x) + "," + ExactFloat(_v.y);
+		else												return std::to_string(_v.r) + "," + std::to_string(_v.g) + "," + std::to_string(_v.b) + "," + std::to_string(_v.a);
+	}, _value);
+}
+
+PropertyValue Reflection::ElementValue(const PropertyType& _type, const std::string& _text)
+{
+	switch (_type)
+	{
+	case PropertyType::Bool:	return PropertyValue(_text == "1" || _text == "true");
+	case PropertyType::Int:
+	case PropertyType::Flags:
+	case PropertyType::Enum:	return PropertyValue(std::atoi(_text.c_str()));
+	case PropertyType::Float:	return PropertyValue(static_cast<float>(std::atof(_text.c_str())));
+	case PropertyType::Vector2:
+	{
+		const std::vector<float> _n = FloatsOf(_text);
+		return PropertyValue(_n.size() == 2 ? FVector2(_n[0], _n[1]) : FVector2());
+	}
+	case PropertyType::Color:
+	{
+		const std::vector<float> _n = FloatsOf(_text);
+		if (_n.size() != 4) return PropertyValue(Color::White());
+		const auto _byte = [](const float& _f) { return static_cast<std::uint8_t>(std::clamp(static_cast<int>(_f), 0, 255)); };
+		return PropertyValue(Color(_byte(_n[0]), _byte(_n[1]), _byte(_n[2]), _byte(_n[3])));
+	}
+	default:					return PropertyValue(_text);	// strings, files, references
 	}
 }

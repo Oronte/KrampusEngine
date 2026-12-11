@@ -5,7 +5,7 @@ project(Tests LANGUAGES CXX)
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "*.cpp")
 add_executable(EngineTests EXCLUDE_FROM_ALL ${TEST_SOURCES})
 # Editor code that only needs the engine (no ImGui): tested here too.
-target_sources(EngineTests PRIVATE "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/OutlinerTree.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/OutlinerSearch.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/OutlinerRename.cpp")
+target_sources(EngineTests PRIVATE "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/OutlinerTree.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/OutlinerSearch.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/OutlinerRename.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/ConsoleSearch.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/BuildDiagnostics.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/ConsoleExport.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/AssetRegistry.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/ContentSearch.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/ContentOrganize.cpp" "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools/AssetUsage.cpp")
 target_include_directories(EngineTests PRIVATE "${CMAKE_SOURCE_DIR}/KEngine/Editor/Source/Tools")
 
 target_link_libraries(EngineTests PRIVATE

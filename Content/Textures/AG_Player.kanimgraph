@@ -1,0 +1,6 @@
+# Krampus animation graph (Animation Graph)
+animation = Textures/A_Player
+graph =
+N|Animation|-6|105
+N|Idle|12|82
+N|Walk|308|69

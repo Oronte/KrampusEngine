@@ -45,6 +45,9 @@ namespace Krampus
 		/// <summary>The whole frame, milliseconds, per frame.</summary>
 		static const std::array<float, HISTORY>& GetFrameTimes();
 
+		/// <summary>The Logger's frame (Logger::currentFrame, also in each log entry) of each slot of the history: links a frame to its logs.</summary>
+		static const std::array<uint64_t, HISTORY>& GetFrameIds();
+
 		/// <summary>The slot of the history the last frame was written in.</summary>
 		static int GetLastFrame();
 

@@ -40,6 +40,12 @@ namespace Krampus
 		std::shared_ptr<sf::Texture> GetSharedTexture(const String& _relativePath) { return LoadOrGetSharedTexture(_relativePath); }
 
 		/// <summary>
+		/// Reads a file of Content again into the texture already shared (the sprites that use it show the new picture).
+		/// </summary>
+		/// <returns>False when the texture was not loaded (nothing to do) or the file cannot be read (the old picture stays).</returns>
+		bool Reload(const std::filesystem::path& _file);
+
+		/// <summary>
 		/// Loads a texture from Content/Textures/ and assigns it to a ShapeObject.
 		/// </summary>
 		/// <param name="_shapeObject">Target ShapeObject.</param>

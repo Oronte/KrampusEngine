@@ -18,6 +18,7 @@
 #include <shellapi.h>
 
 #include "ContentInternal.h"
+#include "ContentBrowser.h"
 
 using namespace Krampus;
 using namespace Krampus::ContentInternal;
@@ -61,54 +62,6 @@ namespace Krampus::ContentInternal
 	std::string ShapeNameOf(const std::filesystem::path& _file)		{ return AssetNameOf(_file, "Shapes"); }
 	std::string CurveNameOf(const std::filesystem::path& _file)		{ return AssetNameOf(_file, "Curves"); }
 	std::string InputNameOf(const std::filesystem::path& _file)		{ return AssetNameOf(_file, "Input"); }
-
-	Kind KindOf(const std::filesystem::directory_entry& _entry)
-	{
-		if (_entry.is_directory()) return Kind::Folder;
-
-		const std::string _extension = LowerExtension(_entry.path());
-		if (_extension == Scene::EXTENSION)																return Kind::Scene;
-		if (_extension == ".h" || _extension == ".cpp" || _extension == ".hpp")						return Kind::Script;
-		if (_extension == ".png" || _extension == ".jpg" || _extension == ".jpeg" || _extension == ".bmp"
-			|| _extension == ".tga" || _extension == ".gif")											return Kind::Texture;
-		if (_extension == ".wav" || _extension == ".mp3" || _extension == ".ogg" || _extension == ".flac") return Kind::Audio;
-		if (_extension == ".ttf" || _extension == ".otf")												return Kind::Font;
-		if (_extension == ShapeAssets::EXTENSION)															return Kind::Shape;
-		if (_extension == CurveAssets::EXTENSION)															return Kind::Curve;
-		if (_extension == InputAssets::ACTION_EXTENSION)													return Kind::InputAction;
-		if (_extension == InputAssets::CONTEXT_EXTENSION)													return Kind::InputContext;
-		if (_extension == ".frag" || _extension == ".vert")													return Kind::Shader;
-		if (_extension == ".kanim")																		return Kind::Animation;
-		if (_extension == ".kanimgraph")																return Kind::AnimationGraph;
-		if (_extension == ".kparticles")																return Kind::Particles;
-		if (_extension == ".kmaterial")																	return Kind::Material;
-		if (_extension == ".kdata")																		return Kind::Data;
-		return Kind::Other;
-	}
-
-	const char* NameOfKind(const Kind& _kind)
-	{
-		switch (_kind)
-		{
-		case Kind::Folder:	return "Folder";
-		case Kind::Scene:	return "Scene";
-		case Kind::Script:	return "Script";
-		case Kind::Texture:	return "Texture";
-		case Kind::Audio:	return "Audio";
-		case Kind::Font:	return "Font";
-		case Kind::Shape:	return "Shape";
-		case Kind::Curve:	return "Curve";
-		case Kind::InputAction:		return "Input Action";
-		case Kind::InputContext:	return "Input Context";
-		case Kind::Shader:	return "Shader";
-		case Kind::Animation:		return "Animation";
-		case Kind::AnimationGraph:	return "Animation Graph";
-		case Kind::Particles:		return "Particle System";
-		case Kind::Material:		return "Material";
-		case Kind::Data:			return "Data Asset";
-		default:			return "File";
-		}
-	}
 
 	// ---- Icons, drawn with the draw list so that no image file is needed.
 
@@ -170,7 +123,7 @@ namespace Krampus::ContentInternal
 	{
 		_draw->AddRectFilled(_min, _max, IM_COL32(38, 38, 44, 255), 5.f);
 
-		if (sf::Texture* _texture = ThumbnailOf(_path))
+		if (sf::Texture* _texture = ThumbnailOf(_path, ThumbnailLoad::Budget))
 		{
 			// Fit inside the square, keep the proportions.
 			const sf::Vector2f _size(_texture->getSize());
@@ -189,36 +142,28 @@ namespace Krampus::ContentInternal
 		_draw->AddRect(_min, _max, IM_COL32(255, 255, 255, 40), 5.f);
 	}
 
-	void DrawIcon(ImDrawList* _draw, const ImVec2& _min, const ImVec2& _max, const std::filesystem::directory_entry& _entry, const Kind& _kind, const bool& _hovered)
+	void DrawIcon(ImDrawList* _draw, const ImVec2& _min, const ImVec2& _max, const std::filesystem::path& _path, const AssetType* _type, const bool& _hovered)
 	{
-		switch (_kind)
+		const std::string _id = _type ? _type->id : std::string();
+		if (DrawThumbnail(_draw, _min, _max, _path, _type, _hovered)) return;	// animation, shape, font, sound: read from the file
+		if (_id == "Folder")		DrawFolderIcon(_draw, _min, _max, _hovered);
+		else if (_id == "Texture")	DrawTextureIcon(_draw, _min, _max, _path);
+		else if (_id == "Audio")	DrawAudioIcon(_draw, _min, _max);	// a sound too long to read
+		else if (_id == "Curve")	CurveEditor::DrawPreview(_draw, _min, _max, CurveNameOf(_path));
+		else if (_type)
 		{
-		case Kind::Folder:	DrawFolderIcon(_draw, _min, _max, _hovered); break;
-		case Kind::Scene:	DrawBadge(_draw, _min, _max, IM_COL32(70, 140, 235, 255), IM_COL32(35, 70, 150, 255), "KA7"); break;
-		case Kind::Script:	DrawBadge(_draw, _min, _max, IM_COL32(70, 185, 110, 255), IM_COL32(30, 105, 60, 255), LowerExtension(_entry.path()) == ".cpp" ? "C++" : ".h"); break;
-		case Kind::Texture:	DrawTextureIcon(_draw, _min, _max, _entry.path()); break;
-		case Kind::Audio:	DrawAudioIcon(_draw, _min, _max); break;
-		case Kind::Font:	DrawBadge(_draw, _min, _max, IM_COL32(235, 140, 70, 255), IM_COL32(150, 70, 30, 255), "Aa"); break;
-		case Kind::Shape:	DrawBadge(_draw, _min, _max, IM_COL32(90, 150, 255, 255), IM_COL32(40, 80, 170, 255), "SHP"); break;
-		case Kind::Curve:	CurveEditor::DrawPreview(_draw, _min, _max, CurveNameOf(_entry.path())); break;
-		case Kind::Shader:	DrawBadge(_draw, _min, _max, IM_COL32(190, 110, 240, 255), IM_COL32(100, 50, 150, 255), "GLSL"); break;
-		case Kind::InputAction:		DrawBadge(_draw, _min, _max, IM_COL32(240, 90, 90, 255), IM_COL32(150, 40, 40, 255), "IA"); break;
-		case Kind::InputContext:	DrawBadge(_draw, _min, _max, IM_COL32(240, 170, 60, 255), IM_COL32(150, 95, 25, 255), "IMC"); break;
-		case Kind::Animation:		DrawBadge(_draw, _min, _max, IM_COL32(60, 200, 200, 255), IM_COL32(25, 110, 115, 255), "ANIM"); break;
-		case Kind::AnimationGraph:	DrawBadge(_draw, _min, _max, IM_COL32(40, 160, 220, 255), IM_COL32(20, 85, 125, 255), "GRAPH"); break;
-		case Kind::Particles:		DrawBadge(_draw, _min, _max, IM_COL32(255, 120, 200, 255), IM_COL32(150, 50, 110, 255), "FX"); break;
-		case Kind::Material:		DrawBadge(_draw, _min, _max, IM_COL32(120, 220, 120, 255), IM_COL32(50, 120, 60, 255), "MAT"); break;
-		case Kind::Data:			DrawBadge(_draw, _min, _max, IM_COL32(170, 170, 185, 255), IM_COL32(85, 85, 100, 255), "DATA"); break;
-		default:			DrawFileIcon(_draw, _min, _max, LowerExtension(_entry.path())); break;
+			// The color of the type (Settings > Colors), its badge; a script shows which half it is.
+			const ImU32 _color = EditorTheme::GetU32(_type->color);
+			const std::string _badge = _id == "Script" && LowerExtension(_path) != ".cpp" ? std::string(".h") : _type->badge;
+			DrawBadge(_draw, _min, _max, _color, EditorTheme::Darken(_color), _badge.c_str());
 		}
+		else						DrawFileIcon(_draw, _min, _max, LowerExtension(_path));
 	}
 
-	std::string FileSizeText(const std::filesystem::directory_entry& _entry)
+	std::string FileSizeText(const std::uintmax_t _size)
 	{
-		std::error_code _error;
-		const double _bytes = static_cast<double>(_entry.file_size(_error));
+		const double _bytes = static_cast<double>(_size);
 		char _buffer[32];
-		if (_error)					return "";
 		if (_bytes < 1024.0)		std::snprintf(_buffer, sizeof(_buffer), "%.0f B", _bytes);
 		else if (_bytes < 1048576.0)	std::snprintf(_buffer, sizeof(_buffer), "%.1f KB", _bytes / 1024.0);
 		else						std::snprintf(_buffer, sizeof(_buffer), "%.1f MB", _bytes / 1048576.0);

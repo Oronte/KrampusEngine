@@ -73,5 +73,4 @@ void ContentInternal::DrawFavorites(std::filesystem::path& _current)
 		}
 		ImGui::PopID();
 	}
-	if (_any) ImGui::SeparatorText("Folders");
 }

@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,7 +33,7 @@ namespace Krampus
 		/// then those of the engine ("_internal/...") and of the plugins ("_plugin_<Name>/...") in their _folder. Sorted.
 		/// shortcut: walks the disk (the editor); a packaged game names its assets instead of listing them.
 		/// </summary>
-		std::vector<std::string> List(const std::string& _folder, std::initializer_list<const char*> _extensions);
+		std::vector<std::string> List(const std::string& _folder, const std::vector<std::string>& _extensions);
 
 		/// <summary>
 		/// Replaces each old name by the new one in the text of an asset file: a whole name only ("Bat" in "shape = Bat", not in
@@ -40,6 +41,9 @@ namespace Krampus
 		/// </summary>
 		/// <returns>True when something was replaced.</returns>
 		bool ReplaceNames(std::string& _text, const std::vector<std::pair<std::string, std::string>>& _renames);
+
+		/// <returns>True when _text has _name as a whole name (the same rule as ReplaceNames): what names an asset.</returns>
+		bool HasName(std::string_view _text, std::string_view _name);
 
 		/// <summary>A kind of asset file: its extension, its folder in the old layout, whether its name keeps the extension, what it is.</summary>
 		struct Kind
@@ -52,6 +56,9 @@ namespace Krampus
 
 		/// <returns>The kind of a file from its extension (any case), or nullptr (a script, an unknown file).</returns>
 		const Kind* KindOf(const std::filesystem::path& _file);
+
+		/// <returns>The extensions of the kinds of a folder of the old layout ("Textures": ".png", ".jpg"...): the one list of them.</returns>
+		std::vector<std::string> ExtensionsOf(const std::string& _folder);
 
 		/// <returns>The name an asset is used by: NameOf, without the extension for the kinds that do not keep it.</returns>
 		std::string AssetNameOf(const std::filesystem::path& _file);

@@ -19,13 +19,15 @@ namespace Krampus
 	/// <returns>The errors of the last build if it failed (0 when the compiler gave no error line), -1 when it did not fail.</returns>
 	int FailedBuildErrors();
 	void PumpCompile();	// every frame
+	/// <returns>The raw outputs of the last builds (Saved/Logs/Build), newest first: what the Error List reads.</returns>
+	std::vector<std::filesystem::path> BuildLogs();
 
 	// Visual Studio (VisualStudio.cpp): the solution is how the game is compiled; the editor then reloads it by itself.
 
 	/// <summary>
 	/// Opens the solution in Visual Studio (generated, or updated with the newest scripts, by CMake first) and, if given, a source file of it.
 	/// </summary>
-	void OpenSolution(const std::filesystem::path& _file = { });
+	void OpenSolution(const std::filesystem::path& _file = { }, int _line = 0);
 
 	/// <summary>
 	/// Adds to the solution the scripts created since it was generated, and with _force drops the deleted ones (does not wait; does nothing if there is no solution yet).

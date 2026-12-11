@@ -132,7 +132,7 @@ namespace
 void EditorLayer::SaveSettings()
 {
 	const bool _engine = context.engine->GetSettings().Save();
-	const bool _editor = EngineSettings::SaveSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings, &outlinerSettings }) && EditorTheme::Save();
+	const bool _editor = EngineSettings::SaveSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings, &outlinerSettings, &inspectorSettings, &consoleSettings }) && EditorTheme::Save();
 	if (_engine && _editor)
 	{
 		settingsDirty = false;
@@ -179,7 +179,7 @@ void EditorLayer::DrawSettingsWindow()
 					ShellExecuteW(nullptr, L"open", std::filesystem::absolute("Saved/Logs/log.txt").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 				EditorUI::Tooltip("The log of this editor session, in the program that opens .txt files.");
 				ImGui::SameLine();
-				if (ImGui::Button("Clear Console")) consoleLines.clear();
+				if (ImGui::Button("Clear Console")) ClearConsole();
 				EditorUI::Tooltip("Empties the Console panel (the log file is kept).");
 			} },
 		{ FindSection(_engine, "Ship"), "", [this]()
@@ -239,6 +239,8 @@ void EditorLayer::DrawSettingsWindow()
 		{ &editorSettings },
 		{ &viewportSettings },
 		{ &outlinerSettings },
+		{ &inspectorSettings },
+		{ &consoleSettings },
 		{ nullptr, "", []() { Shortcuts::DrawSettingsPage(); } },
 		{ nullptr, "", [this]()
 			{
@@ -333,7 +335,7 @@ void EditorLayer::DrawSettingsWindow()
 				if (ImGui::Button("Reload from files"))
 				{
 					context.engine->GetSettings().Load();
-					EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings, &outlinerSettings });
+					EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings, &outlinerSettings, &inspectorSettings, &consoleSettings });
 					settingsDirty = false;
 				}
 				EditorUI::Tooltip("Takes back the values saved in the files (the changes not saved are lost).");

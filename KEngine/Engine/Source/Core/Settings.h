@@ -1,6 +1,8 @@
 #pragma once
 #include "Core/GameObject.h"
 #include "Utilities/Math/Vector2D.h"
+#include <map>
+#include <optional>
 
 // Engine settings: the Logger, the physics world, time, window and audio. They live in a file (Settings/EngineSettings.cfg),
 // are loaded when the engine starts and applied to every level when it starts. The editor edits them in its Settings window,
@@ -12,6 +14,7 @@ namespace Krampus
 	class Engine;
 	class Level;
 	class WorldPhysics;
+	struct PropertyInfo;
 
 	/// <summary>
 	/// A group of settings (Logger, Physics...). Properties are reflected, so a window can draw and save them without knowing them.
@@ -23,6 +26,10 @@ namespace Krampus
 
 	private:
 		std::vector<std::pair<std::string, std::string>>	defaults;	// property name, value as saved: the values before the first file read
+
+		// Values set for this session only (console variables): the file keeps "saved". Mutable: Save drops the ones edited since.
+		struct SessionValue { std::string saved, session; };
+		mutable std::map<std::string, SessionValue>			sessionValues;
 
 	public:
 		/// <summary>Name shown by the settings window.</summary>
@@ -59,6 +66,28 @@ namespace Krampus
 
 		/// <summary>Puts every property back to the values of a new project.</summary>
 		void ResetToDefaults();
+
+		/// <returns>The description of a property (Reflection), or nullptr.</returns>
+		const PropertyInfo* FindProperty(const std::string& _property) const;
+
+		/// <returns>A property's value as the settings file writes it ("0.5", "true", "0, 1000"), or nothing when unknown.</returns>
+		std::optional<std::string> GetText(const std::string& _property) const;
+
+		/// <summary>
+		/// Sets a property for this session only (applied at once, like the Settings window does): saving the settings writes the value
+		/// it had before, unless the property was changed again since (the Settings window), then that new value is saved.
+		/// _text must be valid for the property (ConsoleCommands checks it). False when the property is unknown or read only.
+		/// </summary>
+		bool SetSessionText(const std::string& _property, const std::string& _text);
+
+		/// <summary>Puts back the value the property had before SetSessionText. False when it had no session value.</summary>
+		bool ClearSessionText(const std::string& _property);
+
+		/// <returns>True while a session value is set and still the current one.</returns>
+		bool HasSessionText(const std::string& _property) const;
+
+		/// <returns>The value to write in the file for this property, given its current text (drops a session value changed since).</returns>
+		std::string TextToSave(const std::string& _property, const std::string& _current) const;
 
 		void Construct() override { }
 		void Deconstruct() override { }

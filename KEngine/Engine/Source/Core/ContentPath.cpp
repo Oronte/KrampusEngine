@@ -69,13 +69,13 @@ std::string ContentPath::NameOf(const std::filesystem::path& _file, const std::s
 	return _file.filename().string();
 }
 
-std::vector<std::string> ContentPath::List(const std::string& _folder, std::initializer_list<const char*> _extensions)
+std::vector<std::string> ContentPath::List(const std::string& _folder, const std::vector<std::string>& _extensions)
 {
 	std::vector<std::string> _names;
 	const auto _wanted = [&](const std::filesystem::path& _path)
 	{
 		const std::string _extension = Lower(_path.extension().string());
-		return std::any_of(_extensions.begin(), _extensions.end(), [&](const char* _e) { return _extension == _e; });
+		return std::any_of(_extensions.begin(), _extensions.end(), [&](const std::string& _e) { return _extension == _e; });
 	};
 
 	std::error_code _error;
@@ -96,9 +96,25 @@ std::vector<std::string> ContentPath::List(const std::string& _folder, std::init
 	return _names;
 }
 
+namespace
+{
+	bool PartOfName(const char _c) { return std::isalnum(static_cast<unsigned char>(_c)) || _c == '_' || _c == '/' || _c == '.' || _c == '-'; }
+}
+
+bool ContentPath::HasName(const std::string_view _text, const std::string_view _name)
+{
+	if (_name.empty()) return false;
+	for (std::size_t _at = _text.find(_name); _at != std::string_view::npos; _at = _text.find(_name, _at + 1))
+	{
+		const std::size_t _end = _at + _name.size();
+		if ((_at == 0 || !PartOfName(_text[_at - 1])) && (_end >= _text.size() || !PartOfName(_text[_end]))) return true;
+	}
+	return false;
+}
+
 bool ContentPath::ReplaceNames(std::string& _text, const std::vector<std::pair<std::string, std::string>>& _renames)
 {
-	const auto _partOfName = [](const char _c) { return std::isalnum(static_cast<unsigned char>(_c)) || _c == '_' || _c == '/' || _c == '.' || _c == '-'; };
+	const auto _partOfName = PartOfName;
 	bool _changed = false;
 	for (const auto& [_old, _new] : _renames)
 	{
@@ -121,6 +137,13 @@ const ContentPath::Kind* ContentPath::KindOf(const std::filesystem::path& _file)
 	const std::string _extension = Lower(_file.extension().string());
 	for (const Kind& _kind : KINDS) if (_extension == _kind.extension) return &_kind;
 	return nullptr;
+}
+
+std::vector<std::string> ContentPath::ExtensionsOf(const std::string& _folder)
+{
+	std::vector<std::string> _extensions;
+	for (const Kind& _kind : KINDS) if (_folder == _kind.folder) _extensions.emplace_back(_kind.extension);
+	return _extensions;
 }
 
 std::string ContentPath::AssetNameOf(const std::filesystem::path& _file)

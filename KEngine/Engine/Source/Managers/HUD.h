@@ -56,6 +56,7 @@ namespace Krampus
 			Type* _rawWidget = _widget.get();
 			widgets.push_back(std::move(_widget));
 			_rawWidget->Construct();
+			ClassDefaults::Note(*_rawWidget, true);
 			LOG(VerbosityType::Log, "HUD: widget created " + _rawWidget->GetName() + " (" + std::string(typeid(Type).name()) + ")");
 			return _rawWidget;
 		}

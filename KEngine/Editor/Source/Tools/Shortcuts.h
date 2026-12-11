@@ -37,6 +37,7 @@ namespace Krampus
 		{
 			std::string		id;					// what the code asks for, and the name shown
 			std::string		context;			// "Global", "Viewport", "Scene" or "Content": two actions only conflict in the same context
+			std::string		category;			// the group of the Shortcuts page ("Editing", "Play Mode"...): what the action is about
 			KeyChord		defaults;
 			KeyChord		chord;
 			bool			allowInText	= false;	// still works while a text field is being edited

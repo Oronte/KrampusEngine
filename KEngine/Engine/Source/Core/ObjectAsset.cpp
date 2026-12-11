@@ -97,7 +97,7 @@ std::string ObjectAsset::Encode(IGameObject& _object, const std::vector<std::str
 	std::string _text = "class = " + ClassNameOf(_object) + "\n";
 	if (const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(_object)))
 		for (const PropertyInfo* _property : _class->GetProperties())
-			if (!_property->IsReference() && (_only.empty() || Contains(_only, _property->name)))
+			if (!_property->HasReferences() && (_only.empty() || Contains(_only, _property->name)))
 				_text += _property->name + " = " + ToText(_property->get(&_object)) + "\n";
 	return _text;
 }
@@ -125,7 +125,7 @@ void ObjectAsset::Decode(const std::string& _text, IGameObject& _object, const s
 	{
 		if (Contains(_skip, _key)) return;
 		const auto _property = std::ranges::find_if(_properties, [&_key](const PropertyInfo* _p) { return _p->name == _key; });
-		if (_property != _properties.end() && !(*_property)->IsReference() && !(*_property)->readOnly)
+		if (_property != _properties.end() && !(*_property)->HasReferences() && !(*_property)->readOnly)
 			(*_property)->set(&_object, FromText(_value, (*_property)->get(&_object)));
 	});
 }

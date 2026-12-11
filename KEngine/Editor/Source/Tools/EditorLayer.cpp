@@ -43,9 +43,10 @@ void EditorLayer::OnAttach()
 	Shortcuts::Initialize();
 	Commands::Initialize();
 	context.history.Clear();	// files of a previous session
-	EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings, &outlinerSettings });
+	EngineSettings::LoadSections(EditorSettings::GetPath(), { &editorSettings, &viewportSettings, &outlinerSettings, &inspectorSettings, &consoleSettings });
 	context.isolated = &viewport.isolated;
 	context.outlinerSettings = &outlinerSettings;
+	context.inspectorSettings = &inspectorSettings;
 	context.savePreferences = [this]() { SaveViewportPrefs(); };	// one Isolation mode: the Viewport's, also driven from the Outliner
 	std::filesystem::create_directories(std::filesystem::path(iniPath).parent_path());
 	ShapeAssets::CreateStarterShapes();	// a first project gets a few shapes for the "polygon" properties
@@ -70,6 +71,7 @@ void EditorLayer::OnAttach()
 	context.engine->SetLevelPaused(true); // edit mode: the level is shown but not running until Play
 	Logger::collectEntries = true;
 	StartEditorPlugins(context);	// last: ImGui and the settings are ready
+	RegisterConsoleCommands(context);	// after the plugins: their commands too
 }
 
 void EditorLayer::RestoreSession()
@@ -81,6 +83,8 @@ void EditorLayer::OnDetach()
 {
 	LOG_MSG(std::string("Editor: stopping") + (IsHotReloading() ? " (hot reload)" : ""));
 	FileDrop::Uninstall();	// first: Windows must not call into this module once it is unloaded
+	StopContentBrowser();	// its watcher thread too
+	UnregisterConsoleCommands();	// they point into this module
 	StopEditorPlugins(context);	// while ImGui still exists: a plugin may save its window state
 	Debug::displayScale = 1.f;
 	if (IsHotReloading()) SaveSettings();	// the settings changed and not saved yet survive a rebuild
@@ -210,7 +214,7 @@ void EditorLayer::OnRender(Window& _window)
 	BuildDefaultLayout(_dockspace, std::exchange(context.resetLayoutRequested, false));
 
 	DrawViewport();
-	DrawConsole();
+	DrawConsolePanel(context, editorSettings, consoleSettings);
 	DrawHierarchyPanel(context);
 	DrawInspectorPanel(context);
 	DrawContentPanel(context);
@@ -219,6 +223,7 @@ void EditorLayer::OnRender(Window& _window)
 	DrawObjectAssetEditors(context);
 	DrawShaderEditor(context);
 	DrawNetworkWindow(context);
+	DrawBuildWindow(context);
 	DrawGameplayTagsWindow(context);
 	DrawCommandPalette(context);
 	DrawProfiler(context);

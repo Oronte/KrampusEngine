@@ -2,6 +2,7 @@
 #include "EditorCommands.h"
 #include "EditorNotifications.h"
 #include "EditorWidgets.h"
+#include "EditorPanels.h"
 #include "EditorTheme.h"
 #include "Shortcuts.h"
 #include "Reflection/Reflection.h"
@@ -186,6 +187,8 @@ namespace
 		EditorUI::Tooltip("Frames the selection in the Viewport.");
 		if (ImGui::MenuItem("Rename", Shortcuts::Text("Rename Actor").c_str())) StartRename(RowKind::Actor, _row.actor->GetId(), _row.actor->GetName());
 		EditorUI::Tooltip("Types a new name in the line.");
+		if (ImGui::MenuItem("Show Logs")) ShowConsole("actor:" + std::to_string(_row.actor->GetId()));
+		EditorUI::Tooltip("Shows in the Console the lines logged about this actor (KLOG_OBJECT), by its id: a renamed actor keeps them.");
 		Commands::MenuItem("Duplicate", _context);
 		Commands::MenuItem("Copy", _context);
 		Commands::MenuItem("Paste", _context);
@@ -272,6 +275,8 @@ namespace
 	{
 		Widget* _widget = _row.widget;
 		if (ImGui::MenuItem("Rename", Shortcuts::Text("Rename Actor").c_str())) StartRename(RowKind::Widget, _widget->GetId(), _widget->GetName());
+		if (ImGui::MenuItem("Show Logs")) ShowConsole("actor:" + std::to_string(_widget->GetId()));
+		EditorUI::Tooltip("Shows in the Console the lines logged about this widget (KLOG_OBJECT).");
 		EditorUI::Tooltip("Types a new name in the line.");
 		if (Widget* _parent = _widget->GetParent(); _parent && ImGui::MenuItem("Detach"))
 			panel.deferred.push_back([&_context, _widget, _parent]()

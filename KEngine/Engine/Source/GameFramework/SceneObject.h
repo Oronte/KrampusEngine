@@ -2,6 +2,7 @@
 #include "Core/GameObject.h"
 #include "Utilities/System/Transformable.h"
 #include "Utilities/System/Timer.h"
+#include "Reflection/ClassDefaults.h"
 
 namespace Krampus
 {
@@ -161,7 +162,7 @@ namespace Krampus
 			std::unique_ptr<Type> _component = std::make_unique<Type>(static_cast<Self*>(this), std::forward<Args>(_args)...);
 			Type* _raw = _component.get();
 			components.push_back(std::move(_component));
-			if (constructed) _raw->Construct();
+			if (constructed) { _raw->Construct(); ClassDefaults::Note(*_raw, true); }	// added to a made object: its class's own values
 			if (begunPlay) _raw->BeginPlay();	// added during the game (a script, a spawned actor filled after its spawn)
 			LOG(VerbosityType::Verbose, "Component: " + std::string(typeid(Type).name()) + " added to " + GetName());
 			return _raw;

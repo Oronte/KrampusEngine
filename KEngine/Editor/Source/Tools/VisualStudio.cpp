@@ -177,7 +177,7 @@ void Krampus::RefreshSolution(const bool& _force)
 	Regenerate(false);
 }
 
-void Krampus::OpenSolution(const std::filesystem::path& _file)
+void Krampus::OpenSolution(const std::filesystem::path& _file, int _line)
 {
 	// Make the solution, or add the scripts (and plugins) that were created after it was generated.
 	if (FindSolution().empty() || SolutionMissesScripts() || PluginFiles::SolutionOutOfDate())
@@ -193,6 +193,8 @@ void Krampus::OpenSolution(const std::filesystem::path& _file)
 	const std::wstring _solutionPath = std::filesystem::absolute(_solution).wstring();
 	const std::wstring _filePath = _file.empty() ? L"" : std::filesystem::absolute(_file).wstring();
 	const std::filesystem::path _devenv = FindDevenv();
+	// Edit.GoTo puts the caret on that line once the file is open (a number only: nothing else from the caller reaches the command line).
+	const std::wstring _goTo = _filePath.empty() || _line <= 0 ? L"" : L" /Command \"Edit.GoTo " + std::to_wstring(_line) + L"\"";
 
 	if (_devenv.empty())
 	{
@@ -204,18 +206,18 @@ void Krampus::OpenSolution(const std::filesystem::path& _file)
 	{
 		// Same Visual Studio: /Edit opens the file in the running instance. Without a file, opening the solution brings it to the front.
 		if (!_filePath.empty())
-			ShellExecuteW(nullptr, L"open", _devenv.c_str(), (L"/Edit \"" + _filePath + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+			ShellExecuteW(nullptr, L"open", _devenv.c_str(), (L"/Edit \"" + _filePath + L"\"" + _goTo).c_str(), nullptr, SW_SHOWNORMAL);
 		else
 			ShellExecuteW(nullptr, L"open", _solutionPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 	}
 	else
 	{
 		std::wstring _arguments = L"\"" + _solutionPath + L"\"";
-		if (!_filePath.empty()) _arguments += L" /Edit \"" + _filePath + L"\"";
+		if (!_filePath.empty()) _arguments += L" /Edit \"" + _filePath + L"\"" + _goTo;
 		ShellExecuteW(nullptr, L"open", _devenv.c_str(), _arguments.c_str(), nullptr, SW_SHOWNORMAL);
 	}
 
-	LOG_MSG("Opening " + _solution.string() + (_file.empty() ? std::string() : " on " + _file.string()) + ". Build EditorModule in Visual Studio to hot reload the game.");
+	LOG_MSG("Opening " + _solution.string() + (_file.empty() ? std::string() : " on " + _file.string() + (_line > 0 ? ":" + std::to_string(_line) : std::string())) + ". Build EditorModule in Visual Studio to hot reload the game.");
 }
 
 void Krampus::PrepareSolutionForBuild()

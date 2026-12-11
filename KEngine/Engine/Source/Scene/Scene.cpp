@@ -60,6 +60,7 @@ namespace
 		case PropertyType::Sound:
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:
+		case PropertyType::Array:
 		case PropertyType::String:
 			if (auto _v = _node.TryGet<String>(_key)) return PropertyValue(*_v);
 			break;
@@ -130,9 +131,24 @@ namespace
 
 		for (const PropertyInfo* _property : PropertiesOf(_object))
 		{
-			if (_property->IsReference() != (_pass == Pass::References)) continue;
+			if (_property->HasReferences() != (_pass == Pass::References)) continue;
 			if (std::optional<PropertyValue> _value = ReadValue(*_props, _property->type, String(_property->name)))
 			{
+				if (_property->IsReferenceArray())
+				{
+					std::vector<std::string> _texts = Reflection::DecodeList(std::get<std::string>(*_value));
+					if (g_idRemap)
+					{
+						for (std::string& _text : _texts) RemapReference(_text);
+						*_value = PropertyValue(Reflection::EncodeList(_texts));
+					}
+					_property->set(&_object, *_value);
+					const std::vector<IGameObject*> _targets = _property->getObjects(&_object);
+					for (size_t _i = 0; _i < _texts.size() && _i < _targets.size(); ++_i)
+						if (!_texts[_i].empty() && !_targets[_i])
+							LOG_WARNING("Scene: " + _object.GetName() + "." + _property->name + "[" + std::to_string(_i) + "] points to an object that is not in the scene (or not a " + _property->referenceClass + "), set to none");
+					continue;
+				}
 				if (_pass == Pass::References && g_idRemap) RemapReference(std::get<std::string>(*_value));
 				_property->set(&_object, *_value);
 				if (_pass == Pass::References && !std::get<std::string>(*_value).empty() && !_property->getObject(&_object))

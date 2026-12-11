@@ -3,6 +3,7 @@
 #include "Reflection/EventList.h"
 #include "GameplayTags/GameplayTag.h"
 #include "Curves/CurveAssets.h"
+#include "Reflection/ClassDefaults.h"
 
 // Reflection for the editor and for scenes (.ka7). Usage, in the header of an Actor or Component:
 //
@@ -54,7 +55,8 @@ namespace Krampus
 		CurveVector,	// a CurveVector: stored the same way, only Vector curves are listed
 		CurveColor,		// a CurveLinearColor: stored the same way, only LinearColor curves are listed
 		InputContexts,	// stored as a string ("Gameplay, Menu"): input contexts of Content/Input, picked from a list
-		Asset			// stored as a string: name of a file of Content without extension, of the kind flagNames[0] (".kanim"), picked from a list
+		Asset,			// stored as a string: name of a file of Content without extension, of the kind flagNames[0] (".kanim"), picked from a list
+		Array			// a std::vector: stored as a string (Reflection::EncodeList of each element's text), elements of PropertyInfo::elementType
 	};
 
 	/// <summary>
@@ -117,7 +119,16 @@ namespace Krampus
 		std::function<bool(IGameObject*)>							accepts;
 		std::string													referenceClass;	// "Actor", "SpriteComponent"...
 
+		// Array only: the type of its elements (min, max, step, unit... are the elements' ones). For an array of references, also the
+		// pointers themselves (accepts and referenceClass are the elements').
+		PropertyType												elementType	= PropertyType::Float;
+		std::function<std::vector<IGameObject*>(IGameObject*)>		getObjects;
+		std::function<void(IGameObject*, const std::vector<IGameObject*>&)>	setObjects;
+
 		bool IsReference() const { return type == PropertyType::ActorRef || type == PropertyType::ComponentRef; }
+		bool IsReferenceArray() const { return type == PropertyType::Array && (elementType == PropertyType::ActorRef || elementType == PropertyType::ComponentRef); }
+		/// <summary>A reference or an array of references: read after every object of a scene exists, never in defaults or object assets.</summary>
+		bool HasReferences() const { return IsReference() || IsReferenceArray(); }
 	};
 
 	/// <summary>
@@ -182,7 +193,8 @@ namespace Krampus
 		/// <summary>How it is shown and saved: an int becomes Flags (check boxes named _names) or an Enum, a string a Texture, a Font...</summary>
 		PropertyBuilder& Type(const PropertyType& _type, std::vector<std::string> _names = { })
 		{
-			property.type = _type;
+			if (property.type == PropertyType::Array) property.elementType = _type;	// KPROPERTY_AS(std::vector<String>, x, Texture): its elements
+			else property.type = _type;
 			property.flagNames = std::move(_names);
 			return *this;
 		}
@@ -249,6 +261,21 @@ namespace Krampus
 			return _property.displayName.empty() ? ReadableName(_property.name) : _property.displayName;
 		}
 
+		/// <summary>std::vector<E>: an Array property (E: bool, int, float, std::string, FVector2, Color, or a pointer to an actor / component).</summary>
+		template <typename T> struct ArrayTraits : std::false_type { };
+		template <typename E, typename A> struct ArrayTraits<std::vector<E, A>> : std::true_type { using Element = E; };
+		template <typename T>
+		inline constexpr bool IsArray = ArrayTraits<T>::value;
+
+		/// <summary>The text of a list: each element followed by ';' ("a;b;"; "" = no element), '\\' and ';' escaped by '\\'.</summary>
+		std::string EncodeList(const std::vector<std::string>& _elements);
+		std::vector<std::string> DecodeList(const std::string& _text);
+
+		/// <summary>The text of one element of an array (exact for floats), and back. A reference element is its EncodeReference text.</summary>
+		std::string ElementText(const PropertyValue& _value);
+		/// <returns>The element of type _type the text gives (its default value when the text is not one).</returns>
+		PropertyValue ElementValue(const PropertyType& _type, const std::string& _text);
+
 		template <typename T>
 		constexpr PropertyType TypeOf()
 		{
@@ -266,7 +293,23 @@ namespace Krampus
 			else if constexpr (std::is_same_v<T, GameplayTagContainer>)				return PropertyType::GameplayTagContainer;
 			else if constexpr (std::is_same_v<T, GameplayTagQuery>)					return PropertyType::GameplayTagQuery;
 			else if constexpr (IsCurve<T>)									return T::TYPE == CurveType::Float ? PropertyType::Curve : T::TYPE == CurveType::Vector ? PropertyType::CurveVector : PropertyType::CurveColor;
+			else if constexpr (IsArray<T>)
+			{
+				using E = typename ArrayTraits<T>::Element;
+				static_assert(IsReference<E> || std::is_same_v<E, bool> || std::is_same_v<E, int> || std::is_same_v<E, float> || std::is_same_v<E, std::string>
+					|| std::is_same_v<E, FVector2> || std::is_same_v<E, Color>,
+					"KPROPERTY: a std::vector holds bool, int, float, std::string, FVector2, Color or pointers to actors / components");
+				return PropertyType::Array;
+			}
 			else static_assert(AlwaysFalse<T>, "KPROPERTY: unsupported type");
+		}
+
+		/// <returns>The type of the elements of an array type, else T's own type.</returns>
+		template <typename T>
+		constexpr PropertyType ElementTypeOf()
+		{
+			if constexpr (IsArray<T>) return TypeOf<typename ArrayTraits<T>::Element>();
+			else return TypeOf<T>();
 		}
 
 		template <typename T>
@@ -276,6 +319,14 @@ namespace Krampus
 			else if constexpr (std::is_same_v<T, GameplayTag>)	return _value.GetName();
 			else if constexpr (std::is_same_v<T, GameplayTagContainer> || std::is_same_v<T, GameplayTagQuery>)	return _value.Encode();
 			else if constexpr (IsCurve<T>)					return _value.name;
+			else if constexpr (IsArray<T>)
+			{
+				static_assert(!IsReference<typename ArrayTraits<T>::Element>, "an array of references is reflected by AddProperty only (KPROPERTY)");
+				std::vector<std::string> _texts;
+				_texts.reserve(_value.size());
+				for (const auto& _element : _value) _texts.push_back(ElementText(PropertyValue(static_cast<typename ArrayTraits<T>::Element>(_element))));	// the cast: std::vector<bool> gives proxies
+				return EncodeList(_texts);
+			}
 			else											return _value;
 		}
 
@@ -287,6 +338,16 @@ namespace Krampus
 			else if constexpr (std::is_same_v<T, GameplayTagContainer>)		return GameplayTagContainer::Decode(std::get<std::string>(_value));
 			else if constexpr (std::is_same_v<T, GameplayTagQuery>)			return GameplayTagQuery::Decode(std::get<std::string>(_value));
 			else if constexpr (IsCurve<T>)							return T{ std::get<std::string>(_value) };
+			else if constexpr (IsArray<T>)
+			{
+				using E = typename ArrayTraits<T>::Element;
+				T _result;
+				const std::string* _text = std::get_if<std::string>(&_value);
+				if (!_text) return _result;
+				for (const std::string& _element : DecodeList(*_text))
+					_result.push_back(std::get<E>(ElementValue(TypeOf<E>(), _element)));
+				return _result;
+			}
 			else															return std::get<T>(_value);
 		}
 	}
@@ -340,6 +401,7 @@ namespace Krampus
 				_property.min = _min;
 				_property.max = _max;
 				_property.readOnly = _readOnly;
+				_property.elementType = Reflection::ElementTypeOf<T>();
 				_property.get = [_get](IGameObject* _object)
 				{
 					return Reflection::ToValue<T>(_get(*static_cast<Class*>(_object)));
@@ -387,6 +449,50 @@ namespace Krampus
 		}
 
 		/// <summary>
+		/// Reflects a std::vector of pointers to other objects of the level (Target: Actor, Component or derived). Its value is the list
+		/// (EncodeList) of the EncodeReference texts; getObjects / setObjects reach the pointers. A destroyed target leaves nullptr in its place.
+		/// </summary>
+		template <typename Class, typename Target, typename T>
+		PropertyBuilder AddReferenceArray(const char* _name, T Class::* _member, bool _readOnly)
+		{
+			PropertyInfo _property;
+			_property.name = _name;
+			_property.type = PropertyType::Array;
+			_property.elementType = std::is_base_of_v<Actor, Target> ? PropertyType::ActorRef : PropertyType::ComponentRef;
+			_property.readOnly = _readOnly;
+			_property.referenceClass = Reflection::TypeName(typeid(Target));
+			_property.accepts = [](IGameObject* _object) { return dynamic_cast<Target*>(_object) != nullptr; };
+			_property.getObjects = [_member](IGameObject* _object)
+			{
+				std::vector<IGameObject*> _objects;
+				for (Target* _target : static_cast<Class*>(_object)->*_member) _objects.push_back(_target);
+				return _objects;
+			};
+			_property.setObjects = [_member](IGameObject* _object, const std::vector<IGameObject*>& _targets)
+			{
+				T& _list = static_cast<Class*>(_object)->*_member;
+				_list.clear();
+				for (IGameObject* _target : _targets) _list.push_back(dynamic_cast<Target*>(_target));
+			};
+			_property.get = [_member](IGameObject* _object)
+			{
+				std::vector<std::string> _texts;
+				for (Target* _target : static_cast<Class*>(_object)->*_member) _texts.push_back(Reflection::EncodeReference(_target));
+				return PropertyValue(Reflection::EncodeList(_texts));
+			};
+			_property.set = [_member](IGameObject* _object, const PropertyValue& _value)
+			{
+				T& _list = static_cast<Class*>(_object)->*_member;
+				_list.clear();
+				if (const std::string* _text = std::get_if<std::string>(&_value))
+					for (const std::string& _element : Reflection::DecodeList(*_text))
+						_list.push_back(dynamic_cast<Target*>(Reflection::ResolveReference(_object, _element)));
+			};
+			properties.push_back(std::move(_property));
+			return { properties.back() };
+		}
+
+		/// <summary>
 		/// Reflects a pointer to another object of the level (Target: Actor, Component or a class derived from them).
 		/// Its value is the text of Reflection::EncodeReference; getObject / setObject reach the pointer itself.
 		/// </summary>
@@ -430,11 +536,24 @@ namespace Krampus
 					[_member](Class& _object) -> Target* { return _object.*_member; },
 					[_member](Class& _object, Target* _target) { _object.*_member = _target; }, _readOnly);
 			}
-			else
+			else if constexpr (Reflection::IsArray<T>)
+			{
+				if constexpr (Reflection::IsReference<typename Reflection::ArrayTraits<T>::Element>)
+					return AddReferenceArray<Class, std::remove_cv_t<std::remove_pointer_t<typename Reflection::ArrayTraits<T>::Element>>>(_name, _member, _readOnly);
+				else return AddValue<Class, T>(_name, _member, _min, _max, _readOnly);
+			}
+			else return AddValue<Class, T>(_name, _member, _min, _max, _readOnly);
+		}
+
+		/// <summary>A plain member (not a reference, not an array of references): AddProperty.</summary>
+		template <typename Class, typename T>
+		PropertyBuilder AddValue(const char* _name, T Class::* _member, float _min, float _max, bool _readOnly)
+		{
 			{
 				PropertyInfo _property;
 				_property.name = _name;
 				_property.type = Reflection::TypeOf<T>();
+				_property.elementType = Reflection::ElementTypeOf<T>();
 				_property.min = _min;
 				_property.max = _max;
 				_property.readOnly = _readOnly;
@@ -505,6 +624,12 @@ namespace Krampus
 		/// </summary>
 		std::vector<const FunctionInfo*> GetFunctions() const;
 	};
+
+	namespace ClassDefaults
+	{
+		/// <returns>The default values of a class by property name (references left out), or nullptr when no object of it was made yet.</returns>
+		const std::unordered_map<std::string, PropertyValue>* Find(const std::string& _class);
+	}
 
 	class ClassRegistry
 	{

@@ -5,6 +5,8 @@
 #include "EditorSettings.h"
 #include "ViewportSettings.h"
 #include "OutlinerSettings.h"
+#include "InspectorSettings.h"
+#include "ConsoleSettings.h"
 #include "ViewportInternal.h"
 #include <imgui.h>
 
@@ -56,13 +58,11 @@ namespace Krampus
 		bool						boxSelecting		= false;	// a drag on nothing in the Viewport: a rectangle selects what is inside
 		ImVec2						boxStart;
 
-		std::vector<Logger::Entry>	consoleLines;
-		ImGuiTextFilter				consoleSearch;					// "word", "a,b" (one of them), "-word" (not this one)
-		std::string					consoleCategory;				// empty: every category; else only the lines "Category: ..."
-		std::vector<int>			consoleVisible;					// indices in consoleLines that pass the filters (rebuilt each frame)
 		EditorSettings				editorSettings;		// preferences of the editor (Settings window)
 		ViewportSettings			viewportSettings;	// preferences of the Viewport (Settings window, Viewport toolbar)
 		OutlinerSettings			outlinerSettings;	// columns of the World Outliner (Settings window, its View menu)
+		InspectorSettings			inspectorSettings;	// preferences of the Inspector (Settings window, Show all)
+		ConsoleSettings				consoleSettings;	// preferences of the Console (Settings window, its View and More menus)
 		Viewport::State				viewport;			// what the Viewport remembers between frames (hover, snapping, tools, modes)
 		bool						settingsDirty		= false;	// a setting was changed and not saved yet
 
@@ -143,6 +143,5 @@ namespace Krampus
 		void DrawSettingsWindow();
 		void HandleShortcuts();
 		void SaveSettings();
-		void DrawConsole();
 	};
 }

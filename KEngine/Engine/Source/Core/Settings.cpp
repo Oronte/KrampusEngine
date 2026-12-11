@@ -85,6 +85,7 @@ namespace
 		case PropertyType::InputContexts:
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:
+		case PropertyType::Array:
 		case PropertyType::Sound:	return PropertyValue(_text);
 		case PropertyType::Vector2:
 		{
@@ -146,6 +147,69 @@ bool SettingsSection::ResetProperty(const std::string& _property)
 		return true;
 	}
 	return false;
+}
+
+const PropertyInfo* SettingsSection::FindProperty(const std::string& _property) const
+{
+	const ClassInfo* _class = ClassRegistry::Find(ClassNameOf(*this));
+	if (!_class) return nullptr;
+	for (const PropertyInfo* _info : _class->GetProperties())
+		if (_info->name == _property) return _info;
+	return nullptr;
+}
+
+std::optional<std::string> SettingsSection::GetText(const std::string& _property) const
+{
+	const PropertyInfo* _info = FindProperty(_property);
+	if (!_info || !_info->get) return std::nullopt;
+	return ValueToText(_info->get(const_cast<SettingsSection*>(this)));
+}
+
+bool SettingsSection::SetSessionText(const std::string& _property, const std::string& _text)
+{
+	const PropertyInfo* _info = FindProperty(_property);
+	if (!_info || !_info->get || !_info->set || _info->readOnly) return false;
+	const std::optional<PropertyValue> _value = TextToValue(_info->type, _text);
+	if (!_value) return false;
+
+	const std::string _before = ValueToText(_info->get(this));
+	auto _found = sessionValues.find(_property);
+	// Changed in the Settings window since the last session value: that one is the value to keep now.
+	if (_found != sessionValues.end() && _found->second.session != _before) { sessionValues.erase(_found); _found = sessionValues.end(); }
+	const std::string _saved = _found != sessionValues.end() ? _found->second.saved : _before;
+
+	_info->set(this, *_value);	// a live setting applies itself (AddLive)
+	const std::string _after = ValueToText(_info->get(this));
+	if (_after == _saved) sessionValues.erase(_property);
+	else sessionValues[_property] = { _saved, _after };
+	return true;
+}
+
+bool SettingsSection::ClearSessionText(const std::string& _property)
+{
+	const auto _found = sessionValues.find(_property);
+	if (_found == sessionValues.end()) return false;
+	const SessionValue _value = _found->second;
+	sessionValues.erase(_found);
+	const PropertyInfo* _info = FindProperty(_property);
+	if (!_info || !_info->set || ValueToText(_info->get(this)) != _value.session) return true;	// changed since: that change stays
+	if (const std::optional<PropertyValue> _saved = TextToValue(_info->type, _value.saved)) _info->set(this, *_saved);
+	return true;
+}
+
+bool SettingsSection::HasSessionText(const std::string& _property) const
+{
+	const auto _found = sessionValues.find(_property);
+	return _found != sessionValues.end() && GetText(_property) == _found->second.session;
+}
+
+std::string SettingsSection::TextToSave(const std::string& _property, const std::string& _current) const
+{
+	const auto _found = sessionValues.find(_property);
+	if (_found == sessionValues.end()) return _current;
+	if (_found->second.session == _current) return _found->second.saved;
+	sessionValues.erase(_found);	// edited since in the Settings window: that value is meant to be kept
+	return _current;
 }
 
 void SettingsSection::ResetToDefaults()
@@ -329,7 +393,7 @@ bool EngineSettings::SaveSections(const std::filesystem::path& _path, const std:
 
 		_file << "\n[" << _class->name << "]\n";
 		for (const PropertyInfo* _property : _class->GetProperties())
-			_file << _property->name << " = " << ValueToText(_property->get(_section)) << "\n";
+			_file << _property->name << " = " << _section->TextToSave(_property->name, ValueToText(_property->get(_section))) << "\n";
 	}
 
 	// Written beside, then renamed over the old file: a crash while saving never leaves a half file.

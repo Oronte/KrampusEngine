@@ -1,641 +1,575 @@
 #include "EditorContext.h"
-#include "EditorScene.h"
-#include "EditorBuild.h"
-#include "EditorTools.h"
 #include "EditorPanels.h"
 #include "EditorWidgets.h"
+#include "EditorIcons.h"
 #include "EditorThumbnails.h"
 #include "Shortcuts.h"
-#include "Scene/Scene.h"
-#include "Graphics/Shapes/ShapeAssets.h"
 #include "ScriptCreator.h"
 #include "FileDrop.h"
 #include <imgui.h>
-
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <shellapi.h>
-
-#include "ContentInternal.h"
-#include "AssetReferences.h"
+#include <imgui_internal.h>
+#include "ContentSearch.h"
+#include "ContentBrowser.h"
 
 using namespace Krampus;
 using namespace Krampus::ContentInternal;
 
+// The Content browsers: "Content" (always there) and the ones opened with New Content Browser. Each has its toolbar (history, path,
+// search, view), its sources, its files and a status bar; the Assets menu acts on the last one used.
+
 namespace
 {
-	// A file to create, asked from a right click menu: its name is typed in a small window.
-	struct CreateRequest
+	struct ContentPanelState
 	{
-		int						kind	= -1;	// index in NewAssetKinds, -1: none
-		std::filesystem::path	folder;
-		char					name[128]	= "";
-		std::string				error;
-		bool					ask		= false;	// open the window on this frame
-		bool					script	= false;	// New Script asked: the script window opens
-	};
+		std::vector<BrowserState>	browsers;
+		bool						loaded		= false;
+		int							active		= 0;	// index of the browser used last: the Assets menu and Show in Content Browser go there
+		std::vector<ImRect>			rects;				// where each window was, for files dropped from the Explorer
+		int							copyFrom	= -1;	// New Content Browser asked by the browser of this id
+		bool						undoFiles	= false;	// asked this frame (key or menu), done after the browsers are drawn
+		bool						redoFiles	= false;
+		bool						focused		= false;	// a browser has the focus: the Undo key is the files' (ContentBrowserFocused)
+	} state;
 
-	// The items of Create: every kind of file, then a script.
-	void DrawCreateMenu(const std::filesystem::path& _folder, CreateRequest& _request)
+	bool IsInside(const std::string& _path, const std::filesystem::path& _shown)
 	{
-		if (!ImGui::BeginMenu("Create")) return;
-		const std::vector<NewAsset>& _kinds = NewAssetKinds();
-		for (int _i = 0; _i < static_cast<int>(_kinds.size()); ++_i)
-		{
-			if (ImGui::MenuItem(_kinds[_i].label))
-			{
-				_request.kind = _i;
-				_request.folder = _folder;
-				std::snprintf(_request.name, sizeof(_request.name), "%s", FreeName(_folder, _kinds[_i]).c_str());
-				_request.error.clear();
-				_request.ask = true;
-			}
-			EditorUI::Tooltip(_kinds[_i].tooltip);
-		}
-		ImGui::Separator();
-		if (ImGui::MenuItem("C++ Script...")) _request.script = true;
-		EditorUI::Tooltip("A class of the game (actor, component, widget) in Content/Scripts, compiled with the game.");
-		ImGui::EndMenu();
+		const std::string _a = _path + "/", _b = AssetRegistry::Key(_shown) + "/";
+		return _b.starts_with(_a);
 	}
 
-	// After a move or a rename: the scenes and assets that name the file follow, and so does the path of the scene being edited.
-	void FollowMove(EditorContext& _context, const AssetReferences::Renames& _renames, const std::filesystem::path& _from, const std::filesystem::path& _to)
+	int NextId()
 	{
-		std::error_code _error;
-		const std::filesystem::path _inside = std::filesystem::relative(_context.scenePath, _from, _error);
-		if (!_context.scenePath.empty() && !_error && !_inside.empty() && _inside.begin()->string() != "..")
-			_context.scenePath = _inside == "." ? _to : _to / _inside;
-
-		const int _files = AssetReferences::Update(_context, _renames);
-		if (_files > 0) LOG_MSG("Content: " + std::to_string(_files) + " scene(s) or asset(s) now use the new name");
+		int _id = 0;
+		for (const BrowserState& _browser : state.browsers) if (!_browser.drawer) _id = std::max(_id, _browser.id + 1);
+		return _id;
 	}
 
-	void DrawFolderTree(const std::filesystem::path& _path, std::filesystem::path& _current, const bool& _isRoot)
+	bool IconButton(const char* _icon, const char* _fallback, const char* _tooltip, const bool& _enabled = true, const bool& _active = false)
 	{
-		ImGuiTreeNodeFlags _flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
-		if (_isRoot) _flags |= ImGuiTreeNodeFlags_DefaultOpen;
-		if (!HasSubfolder(_path)) _flags |= ImGuiTreeNodeFlags_Leaf;
-		if (_path == _current) _flags |= ImGuiTreeNodeFlags_Selected;
-
-		const std::string _label = _isRoot ? "Content" : _path.filename().string();
-		const bool _open = ImGui::TreeNodeEx(_path.string().c_str(), _flags, "%s", _label.c_str());
-		if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
-			_current = _path;
-
-		if (ImGui::BeginDragDropTarget())
-		{
-			if (const ImGuiPayload* _payload = ImGui::AcceptDragDropPayload(DRAG_CONTENT))
-			{
-				g_moveSource = std::filesystem::path(static_cast<const char*>(_payload->Data));
-				g_moveFolder = _path;
-			}
-			ImGui::EndDragDropTarget();
-		}
-
-		if (_open)
-		{
-			std::vector<std::filesystem::path> _folders;
-			std::error_code _error;
-			for (const auto& _entry : std::filesystem::directory_iterator(_path, _error))
-				if (_entry.is_directory(_error) && !IsInternalPath(_entry.path().filename())) _folders.push_back(_entry.path());	// _internal: engine and editor files
-			std::sort(_folders.begin(), _folders.end());
-
-			for (const std::filesystem::path& _folder : _folders)
-				DrawFolderTree(_folder, _current, false);
-			ImGui::TreePop();
-		}
-	}
-}
-
-void Krampus::DrawContentPanel(EditorContext& _context)
-{
-	static std::filesystem::path	_current		= CONTENT_DIRECTORY;
-	static std::filesystem::path	_selected;
-	static char						_filter[64]		= "";
-	static float					_tileSize		= 86.f;
-	static char						_scriptName[64]	= "";
-	static std::string				_scriptParent	= "Actor";
-	static char						_parentFilter[64] = "";
-	static std::string				_scriptError;
-	static std::vector<std::filesystem::path>	_pendingDelete;
-	static bool						_askDelete	= false;
-	static std::filesystem::path		_renameTarget;
-	static char						_renameBuffer[128] = "";
-	static std::string				_renameError;
-	static bool						_askRename	= false;
-	static CreateRequest				_create;
-
-	// Files dropped from the Explorer (anywhere on the editor): copied into the folder shown, or into the folder tile they are dropped on.
-	FileDrop::Drop					_drop;
-	const bool						_dropped	= FileDrop::Take(_drop);
-	std::filesystem::path			_dropFolder;
-
-	// ---- What the Assets menu asked (ContentMenu.cpp).
-	MenuRequests& _menu = g_menuRequests;
-	if (_menu.createKind >= 0 && _menu.createKind < static_cast<int>(NewAssetKinds().size()))
-	{
-		_create.kind = _menu.createKind;
-		_create.folder = _current;
-		std::snprintf(_create.name, sizeof(_create.name), "%s", FreeName(_current, NewAssetKinds()[_menu.createKind]).c_str());
-		_create.error.clear();
-		_create.ask = true;
-	}
-	if (_menu.newFolder) _selected = NewFolderIn(_current);
-	if (_menu.newScript) _create.script = true;
-	if (_menu.rename && !_selected.empty() && CanDelete(_selected))
-	{
-		_renameTarget = _selected;
-		std::snprintf(_renameBuffer, sizeof(_renameBuffer), "%s", (std::filesystem::is_directory(_renameTarget) ? _renameTarget.filename() : _renameTarget.stem()).string().c_str());
-		_renameError.clear();
-		_askRename = true;
-		RefreshClassNames();
-	}
-	if (_menu.remove && !_selected.empty() && CanDelete(_selected))
-	{
-		_pendingDelete = FilesToDelete(_selected);
-		_askDelete = true;
-	}
-	if (!_menu.openFolder.empty())
-	{
-		_current = _menu.openFolder;
-		_selected.clear();
-	}
-	if (!_menu.selectFile.empty() && std::filesystem::exists(_menu.selectFile))
-	{
-		_current = _menu.selectFile.parent_path();
-		_selected = _menu.selectFile;
-		ImGui::SetWindowFocus("Content");
-	}
-	_menu = MenuRequests();
-
-	if (ImGui::Begin("Content"))
-	{
-		if (!std::filesystem::exists(_current) || IsInternalPath(_current)) _current = CONTENT_DIRECTORY;	// never inside an _internal folder
-
-		// ---- Top bar: up, breadcrumb, search, tile size, new script.
-		ImGui::BeginDisabled(_current == CONTENT_DIRECTORY);
-		if (ImGui::Button("^"))
-			_current = _current.parent_path();
+		ImGui::BeginDisabled(!_enabled);
+		if (_active) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+		const bool _pressed = ImGui::Button(Icons::Get(_icon, _fallback));
+		if (_active) ImGui::PopStyleColor();
 		ImGui::EndDisabled();
+		EditorUI::Tooltip(_tooltip);
+		return _pressed && _enabled;
+	}
 
-		// One button per folder of the path. Walk a copy and change the folder after the loop: assigning _current while
-		// iterating over it invalidates the iterators (that was the crash when clicking "Content").
-		const std::filesystem::path _shown = _current;
+	void GoBack(BrowserState& _browser)
+	{
+		if (_browser.back.empty()) return;
+		_browser.forward.push_back(_browser.current);
+		_browser.current = _browser.back.back();
+		_browser.back.pop_back();
+		_browser.selected.clear();
+		_browser.collection.clear();
+		_browser.revealInTree = true;
+	}
+
+	void GoForward(BrowserState& _browser)
+	{
+		if (_browser.forward.empty()) return;
+		_browser.back.push_back(_browser.current);
+		_browser.current = _browser.forward.back();
+		_browser.forward.pop_back();
+		_browser.selected.clear();
+		_browser.collection.clear();
+		_browser.revealInTree = true;
+	}
+
+	// The path as buttons; the arrow after each one lists its folders (like the Windows Explorer). A crumb takes a dropped file.
+	void DrawBreadcrumb(BrowserState& _browser)
+	{
+		const std::filesystem::path _shown = _browser.current;
 		std::filesystem::path _walk;
 		std::filesystem::path _clicked;
 		for (const std::filesystem::path& _part : _shown)
 		{
+			if (!_walk.empty()) ImGui::SameLine(0.f, 2.f);
 			_walk = _walk.empty() ? _part : _walk / _part;
-			ImGui::SameLine(0.f, 4.f);
-			ImGui::PushID(_walk.string().c_str());
-			if (ImGui::SmallButton(_part.string().c_str()))
-				_clicked = _walk;
-			ImGui::PopID();
-			if (_walk != _shown)
+			ImGui::PushID(_walk.generic_string().c_str());
+			if (ImGui::Button(_part.string().c_str())) _clicked = _walk;
+			EditorUI::Tooltip(_walk == _shown ? "The folder shown." : "Goes to this folder. Drop a file here to move it in.");
+			if (ImGui::BeginDragDropTarget())
 			{
-				ImGui::SameLine(0.f, 4.f);
-				ImGui::TextDisabled(">");
+				if (const ImGuiPayload* _payload = ImGui::AcceptDragDropPayload(DRAG_CONTENT))
+				{
+					g_moveSource = std::filesystem::path(static_cast<const char*>(_payload->Data));
+					g_moveFolder = _walk;
+				}
+				ImGui::EndDragDropTarget();
 			}
-		}
-		if (!_clicked.empty()) _current = _clicked;
 
-		const float _right = ImGui::GetContentRegionAvail().x;
-		ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 20.f, ImGui::GetCursorPosX() + _right - 380.f));
-		ImGui::SetNextItemWidth(150.f);
-		EditorUI::SearchField("##search", "Search...", _filter, sizeof(_filter), "Shows only the files whose name contains this text.");
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(80.f);
-		EditorUI::SliderFloat("##size", &_tileSize, 56.f, 160.f, "");
-		EditorUI::Tooltip("Size of the icons.");
-		ImGui::SameLine();
-		if (ImGui::Button("+ New Script") || _create.script)
-		{
-			_create.script = false;
-			_scriptError.clear();
-			RefreshClassNames();	// scripts may have been added or renamed since the last time
-			ImGui::OpenPopup("NewScript");
-		}
-		if (ImGui::BeginPopup("NewScript"))
-		{
-			ImGui::SetNextItemWidth(260.f);
-			ImGui::InputText("Class name", _scriptName, sizeof(_scriptName));
-			EditorUI::Tooltip("Name of the C++ class of the new script (also its file names).");
-
-			// The parent: every class of the engine and of the game that can have children, grouped by what they are.
-			const std::vector<ScriptParent> _parents = ScriptParents();
-			const auto _chosen = std::find_if(_parents.begin(), _parents.end(), [&](const ScriptParent& _p) { return _p.name == _scriptParent; });
-			ImGui::SetNextItemWidth(260.f);
-			if (ImGui::BeginCombo("Parent class", _scriptParent.c_str(), ImGuiComboFlags_HeightLarge))
+			std::vector<const AssetRecord*> _folders;
+			for (const AssetRecord* _record : ContentIndex().ChildrenOf(_walk))
+				if (_record->folder && !IsInternalPath(_record->name)) _folders.push_back(_record);
+			if (!_folders.empty())
 			{
-				ImGui::SetNextItemWidth(-FLT_MIN);
-				EditorUI::SearchField("##parentFilter", "Search...", _parentFilter, sizeof(_parentFilter), "Filters the list of classes.");
-				std::string _search = _parentFilter;
-				std::transform(_search.begin(), _search.end(), _search.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-				for (const ScriptBase _base : { ScriptBase::Actor, ScriptBase::Component, ScriptBase::Widget, ScriptBase::WidgetComponent })
+				ImGui::SameLine(0.f, 0.f);
+				if (ImGui::ArrowButton("##folders", ImGuiDir_Right)) ImGui::OpenPopup("##subfolders");
+				EditorUI::Tooltip("The folders in it.");
+				if (ImGui::BeginPopup("##subfolders"))
 				{
-					ImGui::SeparatorText(NameOfBase(_base));
-					for (const ScriptParent& _parent : _parents)
-					{
-						if (_parent.base != _base) continue;
-						std::string _lower = _parent.name;
-						std::transform(_lower.begin(), _lower.end(), _lower.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-						if (!_search.empty() && _lower.find(_search) == std::string::npos) continue;
-						const std::string _label = _parent.name + (_parent.isScript ? "  (script)" : "") + (_parent.isDiegetic ? "  (diegetic)" : "");
-						if (ImGui::Selectable(_label.c_str(), _parent.name == _scriptParent)) _scriptParent = _parent.name;
-					}
-				}
-				ImGui::EndCombo();
-			}
-			EditorUI::Tooltip("The class the new script derives from (Actor, a component, a widget, or one of your scripts).");
-
-			// Where: the folder shown when it is in Content/Scripts, else Content/Scripts.
-			const std::string _currentText = _current.generic_string();
-			const bool _inScripts = _currentText.starts_with(SCRIPTS_DIRECTORY.generic_string());
-			const std::filesystem::path _folder = _inScripts ? _current : SCRIPTS_DIRECTORY;
-			ImGui::TextDisabled("Created in %s", _folder.generic_string().c_str());
-
-			// The name is checked as it is typed: an existing class, a C++ word, a file that is already there...
-			const std::string _name = _scriptName;
-			const std::string _problem = _name.empty() ? std::string() : CheckNewClassName(_name);
-			if (!_problem.empty())
-				EditorUI::Status(NotifyType::Warning, "%s", _problem.c_str());
-
-			ImGui::BeginDisabled(_name.empty() || !_problem.empty() || _chosen == _parents.end());
-			if (ImGui::Button("Create"))
-			{
-				_scriptError = CreateScript(_name, *_chosen, _folder);
-				if (_scriptError.empty())
-				{
-					_scriptName[0] = '\0';
-					ImGui::CloseCurrentPopup();
-				}
-			}
-			ImGui::EndDisabled();
-			if (_chosen == _parents.end())
-				ImGui::TextDisabled("Pick a parent class");
-			if (!_scriptError.empty())
-				EditorUI::Status(NotifyType::Error, "%s", _scriptError.c_str());
-			ImGui::EndPopup();
-		}
-		ImGui::Separator();
-
-		// ---- Left: folder tree.
-		if (ImGui::BeginChild("##folders", ImVec2(170.f, 0.f), ImGuiChildFlags_Borders))
-		{
-			DrawFavorites(_current);
-			DrawFolderTree(CONTENT_DIRECTORY, _current, true);
-		}
-		ImGui::EndChild();
-		ImGui::SameLine();
-
-		// ---- Right: the files of the current folder as tiles.
-		if (ImGui::BeginChild("##files", ImVec2(0.f, 0.f), ImGuiChildFlags_Borders))
-		{
-			std::vector<std::filesystem::directory_entry> _entries;
-			std::error_code _error;
-			std::string _lowerFilter = _filter;
-			std::transform(_lowerFilter.begin(), _lowerFilter.end(), _lowerFilter.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-
-			for (const auto& _entry : std::filesystem::directory_iterator(_current, _error))
-			{
-				if (IsInternalPath(_entry.path().filename())) continue;	// the engine and editor files are not shown
-				std::string _name = _entry.path().filename().string();
-				std::transform(_name.begin(), _name.end(), _name.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-				if (!_lowerFilter.empty() && _name.find(_lowerFilter) == std::string::npos) continue;
-				_entries.push_back(_entry);
-			}
-			std::sort(_entries.begin(), _entries.end(), [](const auto& _a, const auto& _b)
-			{
-				if (_a.is_directory() != _b.is_directory()) return _a.is_directory();
-				std::string _nameA = _a.path().filename().string(), _nameB = _b.path().filename().string();
-				std::transform(_nameA.begin(), _nameA.end(), _nameA.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-				std::transform(_nameB.begin(), _nameB.end(), _nameB.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-				return _nameA < _nameB;
-			});
-
-			const float _labelHeight = ImGui::GetTextLineHeight() * 2.f + 4.f;
-			const float _padding = 8.f;
-			const float _cellWidth = _tileSize + _padding;
-			const int _columns = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / _cellWidth));
-
-			std::filesystem::path _openFolder;
-			int _index = 0;
-			for (const auto& _entry : _entries)
-			{
-				const Kind _kind = KindOf(_entry);
-				const std::string _fileName = _entry.path().filename().string();
-				const bool _isSelected = _selected == _entry.path();
-
-				if (_index % _columns != 0) ImGui::SameLine(0.f, _padding);
-				++_index;
-
-				ImGui::PushID(_fileName.c_str());
-				const ImVec2 _min = ImGui::GetCursorScreenPos();
-				ImGui::InvisibleButton("##tile", ImVec2(_tileSize, _tileSize + _labelHeight));
-				const bool _hovered = ImGui::IsItemHovered();
-				const bool _visible = ImGui::IsItemVisible();	// a tile scrolled out of the panel draws nothing (draw lists have a vertex limit)
-				const ImVec2 _max(_min.x + _tileSize, _min.y + _tileSize + _labelHeight);
-				if (_dropped && _kind == Kind::Folder && _drop.position.x >= _min.x && _drop.position.x <= _max.x && _drop.position.y >= _min.y && _drop.position.y <= _max.y)
-					_dropFolder = _entry.path();
-
-				// Drag a tile onto a folder (tile or tree) to move it.
-				if (CanDelete(_entry.path()) && ImGui::BeginDragDropSource())
-				{
-					const std::string _dragged = _entry.path().generic_string();
-					ImGui::SetDragDropPayload(DRAG_CONTENT, _dragged.c_str(), _dragged.size() + 1);
-					ImGui::TextUnformatted(_fileName.c_str());
-					ImGui::EndDragDropSource();
-				}
-				if (_kind == Kind::Folder && ImGui::BeginDragDropTarget())
-				{
-					if (const ImGuiPayload* _payload = ImGui::AcceptDragDropPayload(DRAG_CONTENT))
-					{
-						g_moveSource = std::filesystem::path(static_cast<const char*>(_payload->Data));
-						g_moveFolder = _entry.path();
-					}
-					ImGui::EndDragDropTarget();
-				}
-
-				if (ImGui::IsItemClicked(ImGuiMouseButton_Left) || ImGui::IsItemClicked(ImGuiMouseButton_Right))
-					_selected = _entry.path();
-				if (_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-				{
-					if (_kind == Kind::Folder)	_openFolder = _entry.path();
-					else						OpenAsset(_context, _entry.path());
-				}
-
-				if (_visible)
-				{
-				ImDrawList* _draw = ImGui::GetWindowDrawList();
-				if (_isSelected)		_draw->AddRectFilled(_min, _max, IM_COL32(70, 120, 220, 90), 6.f);
-				else if (_hovered)		_draw->AddRectFilled(_min, _max, IM_COL32(255, 255, 255, 22), 6.f);
-				if (_isSelected)		_draw->AddRect(_min, _max, IM_COL32(90, 150, 255, 200), 6.f);
-
-				const float _inset = 6.f;
-				DrawIcon(_draw, ImVec2(_min.x + _inset, _min.y + _inset), ImVec2(_max.x - _inset, _min.y + _tileSize - _inset + 2.f), _entry, _kind, _hovered);
-
-				// Name under the icon, up to two lines.
-				const ImVec2 _textMin(_min.x + 3.f, _min.y + _tileSize);
-				const ImVec2 _textMax(_max.x - 3.f, _max.y);
-				_draw->PushClipRect(_textMin, _textMax, true);
-				std::string _shown = _fileName;
-				if (_kind != Kind::Folder && _kind != Kind::Other) _shown = _entry.path().stem().string();
-				const ImVec2 _textSize = ImGui::CalcTextSize(_shown.c_str(), nullptr, false, _tileSize - 6.f);
-				_draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(_textMin.x + std::max(0.f, (_tileSize - 6.f - _textSize.x) * 0.5f), _textMin.y),
-					IM_COL32(230, 230, 235, 255), _shown.c_str(), nullptr, _tileSize - 6.f);
-				_draw->PopClipRect();
-				}
-
-				if (_hovered)
-				{
-					ImGui::BeginTooltip();
-					ImGui::TextUnformatted(_fileName.c_str());
-					ImGui::TextDisabled("%s  %s", NameOfKind(_kind), _kind == Kind::Folder ? "" : FileSizeText(_entry).c_str());
-					ImGui::EndTooltip();
-				}
-
-				if (ImGui::BeginPopupContextItem("##itemMenu"))
-				{
-					if (ImGui::MenuItem(_kind == Kind::Folder ? "Open Folder" : "Open"))
-					{
-						if (_kind == Kind::Folder)	_openFolder = _entry.path();
-						else						OpenAsset(_context, _entry.path());
-					}
-					if (ImGui::MenuItem("Show in Explorer")) ShowInExplorer(_entry.path());
-					if (ImGui::MenuItem("Copy Path")) ImGui::SetClipboardText(_entry.path().generic_string().c_str());
-					if (_kind == Kind::Folder)
-					{
-						FavoriteMenuItem(_entry.path());
-						DrawCreateMenu(_entry.path(), _create);
-					}
-					ImGui::Separator();
-					if (ImGui::MenuItem("Rename", Shortcuts::Text("Rename File").c_str(), false, CanDelete(_entry.path())))
-					{
-						_renameTarget = _entry.path();
-						std::snprintf(_renameBuffer, sizeof(_renameBuffer), "%s", (std::filesystem::is_directory(_renameTarget) ? _renameTarget.filename() : _renameTarget.stem()).string().c_str());
-						_renameError.clear();
-						_askRename = true;
-						RefreshClassNames();
-					}
-					if (ImGui::MenuItem("Delete", Shortcuts::Text("Delete File").c_str(), false, CanDelete(_entry.path())))
-					{
-						_pendingDelete = FilesToDelete(_entry.path());
-						_askDelete = true;
-					}
+					for (const AssetRecord* _folder : _folders)
+						if (ImGui::MenuItem(Icons::Label(Icons::Folder, _folder->name).c_str(), nullptr, IsInside(_folder->path, _shown))) _clicked = _folder->path;
 					ImGui::EndPopup();
 				}
-				ImGui::PopID();
 			}
+			ImGui::PopID();
+		}
+		if (!_clicked.empty() && _clicked != _browser.current) Navigate(_browser, _clicked);
+	}
 
-			if (_entries.empty())
-				ImGui::TextDisabled(_lowerFilter.empty() ? "This folder is empty" : "Nothing matches the search");
+	void DrawMoreMenu(BrowserState& _browser)
+	{
+		if (ImGui::MenuItem("New Content Browser")) state.copyFrom = _browser.id;	// added after the loop over the browsers (it may reallocate them)
+		EditorUI::Tooltip("Another Content browser window, on the same folder: to drag files between two folders, or keep one open on a folder.");
+		ImGui::Separator();
+		ImGui::SetNextItemWidth(140.f);
+		EditorUI::SliderFloat("Tile size", &_browser.tileSize, 56.f, 192.f, "%.0f");
+		EditorUI::Tooltip("The size of the tiles in the grid view (also Ctrl + mouse wheel over the files).");
+		if (ImGui::MenuItem("Show Sources", nullptr, _browser.showSources)) _browser.showSources = !_browser.showSources;
+		EditorUI::Tooltip("The favorites and the folder tree on the left.");
+		ImGui::Separator();
+		if (ImGui::MenuItem("Show in Explorer")) ShowInExplorer(_browser.current);
+		EditorUI::Tooltip("The folder shown, in Windows Explorer.");
+		if (ImGui::MenuItem("Unused Assets...")) ShowUnusedAssets();
+		EditorUI::Tooltip("The assets that no scene, asset, script or setting names, to clean the project up.");
+		ImGui::Separator();
+		if (ImGui::MenuItem(CanUndoFiles() ? ("Undo " + UndoFilesLabel()).c_str() : "Undo", Shortcuts::Text("Undo").c_str(), false, CanUndoFiles())) state.undoFiles = true;
+		EditorUI::Tooltip("Takes back the last thing the Content browsers did to the files (rename, move, create, delete, replace, import). Also the Undo key while a browser has the focus.");
+		if (ImGui::MenuItem(CanRedoFiles() ? ("Redo " + RedoFilesLabel()).c_str() : "Redo", Shortcuts::Text("Redo").c_str(), false, CanRedoFiles())) state.redoFiles = true;
+		EditorUI::Tooltip("Does again the last file change taken back.");
+	}
 
-			// F2 on the selected tile.
-			if (!_selected.empty() && ImGui::IsWindowFocused() && Shortcuts::Pressed("Rename File") && CanDelete(_selected))
+	void DrawToolbar(BrowserState& _browser)
+	{
+		if (IconButton(Icons::Back, "<", ("Back to the folder shown before (" + Shortcuts::Text("Content: Back") + ", mouse back button).").c_str(), !_browser.back.empty())) GoBack(_browser);
+		ImGui::SameLine(0.f, 2.f);
+		if (IconButton(Icons::Forward, ">", ("Forward again (" + Shortcuts::Text("Content: Forward") + ", mouse forward button).").c_str(), !_browser.forward.empty())) GoForward(_browser);
+		ImGui::SameLine(0.f, 2.f);
+		if (IconButton(Icons::Up, "^", ("The parent folder (" + Shortcuts::Text("Content: Up") + ").").c_str(), _browser.current != CONTENT_DIRECTORY))
+			Navigate(_browser, _browser.current.parent_path());
+		ImGui::SameLine();
+		if (ImGui::Button(Icons::Label(Icons::Add, "Add").c_str())) ImGui::OpenPopup("##add");
+		EditorUI::Tooltip("Creates a file or a folder in the folder shown.");
+		if (ImGui::BeginPopup("##add"))
+		{
+			if (ImGui::MenuItem(Icons::Label(Icons::Folder, "New Folder").c_str()))
 			{
-				_renameTarget = _selected;
-				std::snprintf(_renameBuffer, sizeof(_renameBuffer), "%s", (std::filesystem::is_directory(_renameTarget) ? _renameTarget.filename() : _renameTarget.stem()).string().c_str());
-				_renameError.clear();
-				_askRename = true;
-				RefreshClassNames();
+				_browser.selected = NewFolderIn(_browser.current);
+				RecordCreated("New folder " + _browser.selected.filename().string(), { _browser.selected });
+				ContentIndex().Refresh(_browser.selected);
 			}
-
-			// Delete key on the selected tile.
-			if (!_selected.empty() && ImGui::IsWindowFocused() && Shortcuts::Pressed("Delete File") && CanDelete(_selected))
+			EditorUI::Tooltip("A folder in the folder shown.");
+			DrawCreateItems(_browser.current, _browser.dialogs.create);
+			ImGui::EndPopup();
+		}
+		const float _buttons = ImGui::GetFrameHeight() * 7.f + 12.f * ImGui::GetStyle().ItemSpacing.x;
+		const float _searchWidth = std::clamp(ImGui::GetContentRegionAvail().x * 0.35f, 90.f, 260.f);
+		// On the right: search, views, sources, more.
+		ImGui::SameLine();	// then pushed to the right edge when there is room
+		ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX() + 8.f, ImGui::GetWindowContentRegionMax().x - _searchWidth - _buttons));
+		if (std::exchange(_browser.focusSearch, false)) ImGui::SetKeyboardFocusHere();
+		ImGui::SetNextItemWidth(_searchWidth);
+		EditorUI::SearchField("##search", "Search...", _browser.filter, sizeof(_browser.filter),
+			("Finds files by name, in this folder and its subfolders (" + Shortcuts::Text("Content: Search") + "). Letters in order are enough (hro: Hero).\n"
+			"\"exact text\", -not, a,b (either), type:texture, ext:png, path:Characters, name:hero").c_str());
+		ImGui::SameLine(0.f, 2.f);
+		if (IconButton(Icons::Filter, "Filters", "Filters by type (shown as tags under the path), search in the subfolders.", true, !_browser.typeFilters.empty()))
+			ImGui::OpenPopup("##filters");
+		if (ImGui::BeginPopup("##filters"))
+		{
+			DrawFilters(_browser);
+			ImGui::EndPopup();
+		}
+		ImGui::SameLine();
+		if (IconButton(Icons::GridView, "Grid", "Tiles with pictures.", true, _browser.view == ContentView::Grid)) _browser.view = ContentView::Grid;
+		ImGui::SameLine(0.f, 2.f);
+		if (IconButton(Icons::List, "List", "A compact list of names.", true, _browser.view == ContentView::List)) _browser.view = ContentView::List;
+		ImGui::SameLine(0.f, 2.f);
+		if (IconButton(Icons::Details, "Details", "Columns: type, size, date (click a column to sort).", true, _browser.view == ContentView::Details)) _browser.view = ContentView::Details;
+		ImGui::SameLine();
+		if (IconButton(Icons::Sources, "Tree", "Shows or hides the favorites and the folder tree.", true, _browser.showSources)) _browser.showSources = !_browser.showSources;
+		ImGui::SameLine(0.f, 2.f);
+		if (IconButton(Icons::Info, "Info", "Shows or hides the Preview panel: the selected file large, with its details (pixels, length, clips...).", true, _browser.showPreview))
+			_browser.showPreview = !_browser.showPreview;
+		ImGui::SameLine(0.f, 2.f);
+		if (IconButton(Icons::More, "...", "More: another Content browser, tile size, Explorer.")) ImGui::OpenPopup("##more");
+		if (ImGui::BeginPopup("##more"))
+		{
+			DrawMoreMenu(_browser);
+			ImGui::EndPopup();
+		}
+		// The path on its own line, scrolled to its end when it is too long: the deepest folder stays visible.
+		if (ImGui::BeginChild("##path", ImVec2(0.f, ImGui::GetFrameHeight()), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
+		{
+			if (_browser.collection.empty()) DrawBreadcrumb(_browser);
+			else
 			{
-				_pendingDelete = FilesToDelete(_selected);
-				_askDelete = true;
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled(_browser.collection == RECENT_COLLECTION ? "Recent files" : "Collection:");
+				if (_browser.collection != RECENT_COLLECTION) { ImGui::SameLine(); ImGui::TextUnformatted(_browser.collection.c_str()); }
+				ImGui::SameLine();
+				if (ImGui::SmallButton(("Back to " + PrintablePath(_browser.current)).c_str())) { _browser.collection.clear(); _browser.selected.clear(); }
+				EditorUI::Tooltip("Shows the folder again.");
 			}
-
-			// Click on the empty area: nothing selected. Right click: folder menu.
-			if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-				_selected.clear();
-			if (ImGui::BeginPopupContextWindow("##folderMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
-			{
-				DrawCreateMenu(_current, _create);
-				if (ImGui::MenuItem("New Folder"))
-					_selected = NewFolderIn(_current);
-				EditorUI::Tooltip("A folder in the folder shown.");
-				if (ImGui::MenuItem("Show in Explorer")) ShowInExplorer(_current);
-				FavoriteMenuItem(_current);
-				ImGui::EndPopup();
-			}
-
-			if (!_openFolder.empty())
-			{
-				_current = _openFolder;
-				_selected.clear();
-			}
+			ImGui::SetScrollHereX(1.f);
 		}
 		ImGui::EndChild();
 
-		// ---- Moves asked by a drop on a folder (tile or tree).
-		if (!g_moveSource.empty())
+		// The filters as tags, and what is wrong in the search.
+		ContentQuery _query;
+		_query.Parse(_browser.filter);
+		if (!_browser.typeFilters.empty())
 		{
-			const std::filesystem::path _destination = g_moveFolder / g_moveSource.filename();
-			const AssetReferences::Renames _renames = AssetReferences::NamesOf(g_moveSource, _destination);
-			const std::string _error = MoveEntry(g_moveSource, g_moveFolder);
-			if (_error.empty())
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("Filters:");
+			DrawFilterTags(_browser);
+		}
+		if (!_query.Error().empty()) EditorUI::Status(NotifyType::Warning, "%s", _query.Error().c_str());
+	}
+
+	void DrawStatusBar(const BrowserState& _browser)
+	{
+		const std::vector<const AssetRecord*> _items = ItemsOf(_browser);
+		const std::vector<std::filesystem::path> _selection = Selection(_browser);
+		if (!_browser.collection.empty())
+			ImGui::TextDisabled("%zu item%s in %s", _items.size(), _items.size() == 1 ? "" : "s", _browser.collection == RECENT_COLLECTION ? "the recent files" : ("collection " + _browser.collection).c_str());
+		else if (_browser.IsSearching())
+			ImGui::TextDisabled("%zu result%s in %s%s", _items.size(), _items.size() == 1 ? "" : "s", PrintablePath(_browser.current).c_str(), _browser.searchSubfolders ? " and its subfolders" : "");
+		else
+			ImGui::TextDisabled("%zu item%s", _items.size(), _items.size() == 1 ? "" : "s");
+		if (_selection.size() > 1)
+		{
+			std::uintmax_t _size = 0;
+			for (const std::filesystem::path& _path : _selection)
+				if (const AssetRecord* _record = ContentIndex().Find(_path)) _size += _record->size;
+			ImGui::SameLine();
+			ImGui::TextDisabled("|  %zu selected, %s", _selection.size(), FileSizeText(_size).c_str());
+		}
+		else if (const AssetRecord* _selected = _browser.selected.empty() ? nullptr : ContentIndex().Find(_browser.selected))
+		{
+			ImGui::SameLine();
+			const AssetType* _type = _selected->folder ? &AssetTypes::Folder() : AssetTypes::OfExtension(_selected->extension);
+			ImGui::TextDisabled("|  %s", _selected->name.c_str());
+			if (_type) { ImGui::SameLine(); ImGui::TextColored(EditorTheme::Get(_type->color), "%s", _type->label.c_str()); }
+			if (!_selected->folder) { ImGui::SameLine(); ImGui::TextDisabled("%s", FileSizeText(_selected->size).c_str()); }
+		}
+		if (!ContentIndex().IsReady())
+		{
+			ImGui::SameLine();
+			EditorUI::Spinner();
+			ImGui::SameLine();
+			ImGui::TextDisabled("Reading Content (%zu files)...", ContentIndex().Count());
+		}
+	}
+
+	void HandleKeys(BrowserState& _browser)
+	{
+		if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) return;
+		if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+		{
+			if (ImGui::IsMouseClicked(3)) GoBack(_browser);		// the mouse's back and forward buttons
+			if (ImGui::IsMouseClicked(4)) GoForward(_browser);
+		}
+		if (Shortcuts::Pressed("Content: Back")) GoBack(_browser);
+		if (Shortcuts::Pressed("Content: Forward")) GoForward(_browser);
+		if (Shortcuts::Pressed("Content: Up") && _browser.current != CONTENT_DIRECTORY) Navigate(_browser, _browser.current.parent_path());
+		if (Shortcuts::Pressed("Content: Search")) _browser.focusSearch = true;
+		if (Shortcuts::Pressed("Content: Select All")) SelectAll(_browser);
+		if (Shortcuts::Pressed("Undo")) state.undoFiles = true;	// the scene's Undo is off while a browser has the focus (EditorCommands.cpp)
+		if (Shortcuts::Pressed("Redo") || Shortcuts::Pressed("Redo (second key)")) state.redoFiles = true;
+		const std::vector<std::filesystem::path> _selection = Selection(_browser);
+		if (_selection.size() > 1)
+		{
+			if (Shortcuts::Pressed("Rename File")) StartBatchRename(_browser, _selection);
+			if (Shortcuts::Pressed("Delete File")) StartDelete(_browser, _selection);
+		}
+		else if (!_browser.selected.empty() && CanDelete(_browser.selected))
+		{
+			if (Shortcuts::Pressed("Rename File")) StartRename(_browser, _browser.selected);
+			if (Shortcuts::Pressed("Delete File")) StartDelete(_browser, { _browser.selected });
+		}
+	}
+
+	void DrawBrowser(EditorContext& _context, BrowserState& _browser, const int& _index, const ImVec2* _drop)
+	{
+		bool _visible = true;
+		if (_browser.drawer)
+		{
+			if (!BeginDrawer(_browser))
 			{
-				if (g_moveSource.parent_path() != g_moveFolder) FollowMove(_context, _renames, g_moveSource, _destination);
-				LOG_MSG("Moved " + g_moveSource.generic_string() + " to " + g_moveFolder.generic_string());
-				_selected = g_moveFolder / g_moveSource.filename();
-				ClearThumbnails();
+				if (state.active == _index) state.active = 0;	// hidden: the Assets menu and Show in Content Browser go to a panel
+				return;
 			}
-			else
+		}
+		else
+		{
+			bool* _open = _browser.id == 0 ? nullptr : &_browser.open;
+			if (_browser.id != 0) ImGui::SetNextWindowSize(ImVec2(760.f, 420.f), ImGuiCond_FirstUseEver);	// a new browser floats: big enough to use
+			_visible = ImGui::Begin(_browser.WindowName().c_str(), _open);
+		}
+		if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+		{
+			state.active = _index;
+			state.focused = true;
+		}
+		if (!_visible)
+		{
+			ImGui::End();
+			return;
+		}
+		const ImVec2 _position = ImGui::GetWindowPos(), _size = ImGui::GetWindowSize();
+		state.rects[_index] = ImRect(_position, ImVec2(_position.x + _size.x, _position.y + _size.y));
+		if (!ContentIndex().Find(_browser.current) && ContentIndex().IsReady()) _browser.current = CONTENT_DIRECTORY;	// deleted or moved away
+		if (IsInternalPath(_browser.current)) _browser.current = CONTENT_DIRECTORY;	// never inside an _internal folder
+
+		DrawToolbar(_browser);
+		HandleKeys(_browser);
+
+		const float _statusHeight = ImGui::GetFrameHeightWithSpacing();
+		if (_browser.showSources)
+		{
+			ImGui::SetNextWindowSizeConstraints(ImVec2(80.f, 0.f), ImVec2(600.f, FLT_MAX));
+			if (ImGui::BeginChild("##sources", ImVec2(_browser.sourcesWidth, -_statusHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_ResizeX))
+			{
+				_browser.sourcesWidth = ImGui::GetWindowWidth();
+				DrawSources(_context, _browser);
+			}
+			ImGui::EndChild();
+			ImGui::SameLine();
+		}
+		const float _previewWidth = _browser.showPreview ? std::min(_browser.previewWidth, ImGui::GetContentRegionAvail().x * 0.5f) : 0.f;
+		if (ImGui::BeginChild("##files", ImVec2(_browser.showPreview ? -(_previewWidth + ImGui::GetStyle().ItemSpacing.x) : 0.f, -_statusHeight), ImGuiChildFlags_Borders))
+			DrawItems(_context, _browser, _drop);
+		ImGui::EndChild();
+		if (_browser.showPreview)
+		{
+			ImGui::SameLine();
+			if (ImGui::BeginChild("##preview", ImVec2(0.f, -_statusHeight), ImGuiChildFlags_Borders))
+				DrawPreviewPanel(_context, _browser);
+			ImGui::EndChild();
+		}
+		DrawStatusBar(_browser);
+		DrawDialogs(_context, _browser);
+		if (_browser.drawer) { if (EndDrawer(_browser)) state.copyFrom = _browser.id; }
+		else ImGui::End();
+
+		if (!_browser.openFolder.empty())
+		{
+			Navigate(_browser, _browser.openFolder);
+			_browser.openFolder.clear();
+		}
+		if (!_browser.openCollection.empty())
+		{
+			_browser.collection = _browser.openCollection;
+			_browser.openCollection.clear();
+			_browser.selected.clear();
+			_browser.selection.clear();
+		}
+	}
+}
+
+std::string BrowserState::WindowName() const
+{
+	if (drawer) return "Content Drawer###ContentDrawer";
+	if (id == 0) return "Content";
+	return "Content " + std::to_string(id + 1) + "###ContentBrowser" + std::to_string(id);
+}
+
+void ContentInternal::Navigate(BrowserState& _browser, const std::filesystem::path& _folder)
+{
+	if (_folder.empty()) return;
+	if (_folder == _browser.current)
+	{
+		if (!_browser.collection.empty()) { _browser.collection.clear(); _browser.selected.clear(); }	// back from a collection to the folder
+		return;
+	}
+	_browser.collection.clear();
+	_browser.back.push_back(_browser.current);
+	if (_browser.back.size() > 64) _browser.back.erase(_browser.back.begin());
+	_browser.forward.clear();
+	_browser.current = _folder;
+	_browser.selected.clear();
+	_browser.revealInTree = true;
+}
+
+void ContentInternal::StartRename(BrowserState& _browser, const std::filesystem::path& _path)
+{
+	BrowserDialogs& _d = _browser.dialogs;
+	_d.renameTarget = _path;
+	std::snprintf(_d.renameBuffer, sizeof(_d.renameBuffer), "%s", (std::filesystem::is_directory(_path) ? _path.filename() : _path.stem()).string().c_str());
+	_d.renameError.clear();
+	_d.askRename = true;
+	RefreshClassNames();
+}
+
+void ContentInternal::StartDelete(BrowserState& _browser, const std::vector<std::filesystem::path>& _paths)
+{
+	std::vector<std::filesystem::path>& _pending = _browser.dialogs.pendingDelete;
+	_pending.clear();
+	for (const std::filesystem::path& _path : Outermost(_paths))
+		if (CanDelete(_path))
+			for (const std::filesystem::path& _file : FilesToDelete(_path))	// a script brings its other half
+				if (std::find(_pending.begin(), _pending.end(), _file) == _pending.end()) _pending.push_back(_file);
+	if (_pending.empty()) return;
+	_browser.dialogs.askDelete = true;
+}
+
+bool Krampus::ContentBrowserFocused()
+{
+	return state.focused;
+}
+
+void ContentInternal::SaveOpenBrowsers()
+{
+	if (state.loaded) SaveBrowsers(state.browsers);
+}
+
+void Krampus::DrawContentPanel(EditorContext& _context)
+{
+	UpdateContentIndex(_context);	// even when the window is hidden: the index and the repairs do not wait for it
+	if (!state.loaded)
+	{
+		LoadBrowsers(state.browsers);
+		state.loaded = true;
+	}
+	state.active = std::clamp(state.active, 0, static_cast<int>(state.browsers.size()) - 1);
+
+	// ---- What the Assets menu asked (ContentMenu.cpp): done by the browser used last.
+	{
+		BrowserState& _browser = state.browsers[state.active];
+		MenuRequests& _menu = g_menuRequests;
+		if (_menu.createKind >= 0 && _menu.createKind < static_cast<int>(NewAssetKinds().size()))
+		{
+			CreateRequest& _create = _browser.dialogs.create;
+			_create.kind = _menu.createKind;
+			_create.folder = _browser.current;
+			std::snprintf(_create.name, sizeof(_create.name), "%s", FreeName(_browser.current, NewAssetKinds()[_menu.createKind]).c_str());
+			_create.error.clear();
+			_create.ask = true;
+		}
+		if (_menu.newFolder)
+		{
+			_browser.selected = NewFolderIn(_browser.current);
+				RecordCreated("New folder " + _browser.selected.filename().string(), { _browser.selected });
+			ContentIndex().Refresh(_browser.selected);
+		}
+		if (_menu.newScript) _browser.dialogs.create.script = true;
+		const std::vector<std::filesystem::path> _selection = Selection(_browser);
+		if (_menu.rename && _selection.size() > 1) StartBatchRename(_browser, _selection);
+		else if (_menu.rename && !_browser.selected.empty() && CanDelete(_browser.selected)) StartRename(_browser, _browser.selected);
+		if (_menu.remove && !_selection.empty()) StartDelete(_browser, _selection);
+		if (!_menu.openFolder.empty()) Navigate(_browser, _menu.openFolder);
+		if (!_menu.selectFile.empty() && std::filesystem::exists(_menu.selectFile))
+		{
+			Navigate(_browser, _menu.selectFile.parent_path());
+			_browser.selected = _menu.selectFile;
+			ImGui::SetWindowFocus(_browser.WindowName().c_str());
+		}
+		_menu = MenuRequests();
+	}
+
+	// Files dropped from the Explorer (anywhere on the editor): copied into the folder shown, or into the folder tile they are dropped on.
+	FileDrop::Drop _drop;
+	const bool _dropped = FileDrop::Take(_drop);
+
+	PumpReplace();	// a file picked for Replace with File
+	state.focused = false;
+	state.rects.assign(state.browsers.size(), ImRect());
+	const size_t _count = state.browsers.size();
+	for (size_t _i = 0; _i < state.browsers.size(); ++_i)
+	{
+		BrowserState& _browser = state.browsers[_i];
+		_browser.dropFolder.clear();
+		const ImVec2 _position = _dropped ? _drop.position : ImVec2();
+		DrawBrowser(_context, _browser, static_cast<int>(_i), _dropped ? &_position : nullptr);
+	}
+	if (state.copyFrom >= 0)
+	{
+		const auto _from = std::find_if(state.browsers.begin(), state.browsers.end(), [](const BrowserState& _b) { return _b.id == state.copyFrom; });
+		BrowserState _copy;
+		_copy.id = NextId();
+		if (_from != state.browsers.end())
+		{
+			_copy.current = _from->current;
+			_copy.view = _from->view;
+			_copy.tileSize = _from->tileSize;
+			if (_from->drawer)	// Dock in Layout: the panel takes what the drawer showed
+			{
+				std::snprintf(_copy.filter, sizeof(_copy.filter), "%s", _from->filter);
+				_copy.typeFilters = _from->typeFilters;
+				_copy.sort = _from->sort;
+				_copy.descending = _from->descending;
+				_copy.selected = _from->selected;
+				_copy.selection = _from->selection;
+				_copy.collection = _from->collection;
+			}
+		}
+		state.browsers.push_back(std::move(_copy));
+		state.copyFrom = -1;
+		SaveOpenBrowsers();
+	}
+	std::erase_if(state.browsers, [](const BrowserState& _browser) { return !_browser.open; });
+	if (state.browsers.size() != _count)
+	{
+		state.active = 0;
+		SaveOpenBrowsers();
+	}
+
+	// ---- Moves asked by a drop on a folder (tile, tree, path), from any browser.
+	if (!g_moveSource.empty())
+	{
+		// The selection the dragged file was in moves with it.
+		std::vector<std::pair<std::filesystem::path, std::filesystem::path>> _moved;
+		const bool _group = std::find(g_dragSelection.begin(), g_dragSelection.end(), g_moveSource) != g_dragSelection.end();
+		for (const std::filesystem::path& _source : Outermost(_group ? g_dragSelection : std::vector<std::filesystem::path>{ g_moveSource }))
+		{
+			if (_source.parent_path() == g_moveFolder || _source == g_moveFolder) continue;	// already there, or onto itself
+			const std::filesystem::path _destination = g_moveFolder / _source.filename();
+			const AssetReferences::Renames _renames = AssetReferences::NamesOf(_source, _destination);
+			const std::string _error = MoveEntry(_source, g_moveFolder);
+			if (!_error.empty())
 			{
 				LOG_ERROR(_error);
+				continue;
 			}
-			g_moveSource.clear();
-		}
-
-		// ---- Create: the name of the new file.
-		if (_create.ask)
-		{
-			ImGui::OpenPopup("Create");
-			_create.ask = false;
-		}
-		if (ImGui::BeginPopupModal("Create", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-		{
-			const NewAsset& _kind = NewAssetKinds()[std::clamp(_create.kind, 0, static_cast<int>(NewAssetKinds().size()) - 1)];
-			ImGui::Text("New %s in %s", _kind.label, PrintablePath(_create.folder).c_str());
-			if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-			const bool _enter = ImGui::InputText("##createName", _create.name, sizeof(_create.name), ImGuiInputTextFlags_EnterReturnsTrue);
-			EditorUI::Tooltip("Name of the file. Enter creates it and opens it in its editor, Escape cancels.");
-			ImGui::SameLine();
-			ImGui::TextDisabled("%s", _kind.extension);
-			if (!_create.error.empty())
-				EditorUI::Status(NotifyType::Error, "%s", _create.error.c_str());
-
-			if (ImGui::Button("Create", ImVec2(110.f, 0.f)) || _enter)
+			FollowMove(_context, _renames, _source, _destination);
+			_moved.emplace_back(_source, _destination);
+			LOG_MSG("Moved " + _source.generic_string() + " to " + g_moveFolder.generic_string());
+			ContentIndex().Refresh(_source);
+			ContentIndex().Refresh(_destination);
+			for (BrowserState& _browser : state.browsers)
 			{
-				std::filesystem::path _result;
-				_create.error = CreateAsset(_kind, _create.folder, _create.name, _result);
-				if (_create.error.empty())
-				{
-					_current = _create.folder;
-					_selected = _result;
-					ClearThumbnails();
-					OpenAsset(_context, _result);
-					ImGui::CloseCurrentPopup();
-				}
+				if (_browser.selected == _source) _browser.selected = _destination;
+				if (_browser.anchor == _source) _browser.anchor = _destination;
+				std::replace(_browser.selection.begin(), _browser.selection.end(), _source, _destination);
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Cancel", ImVec2(110.f, 0.f)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
-				ImGui::CloseCurrentPopup();
-			ImGui::EndPopup();
+			ForgetPreview(_source);
 		}
-
-		// ---- Rename.
-		if (_askRename)
-		{
-			ImGui::OpenPopup("Rename");
-			_askRename = false;
-		}
-		if (ImGui::BeginPopupModal("Rename", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-		{
-			const bool _isFile = !std::filesystem::is_directory(_renameTarget);
-			if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-			const bool _enter = ImGui::InputText("##name", _renameBuffer, sizeof(_renameBuffer), ImGuiInputTextFlags_EnterReturnsTrue);
-			EditorUI::Tooltip("The new name. Enter renames, Escape cancels.");
-			if (_isFile)
-			{
-				ImGui::SameLine();
-				ImGui::TextDisabled("%s", _renameTarget.extension().string().c_str());
-			}
-			if (IsScriptFile(_renameTarget))
-				ImGui::TextDisabled("The .h and the .cpp are renamed, and the class name changes inside.");
-
-			if (!_renameError.empty())
-				EditorUI::Status(NotifyType::Error, "%s", _renameError.c_str());
-
-			if (ImGui::Button("Rename", ImVec2(110.f, 0.f)) || _enter)
-			{
-				std::string _newName = _renameBuffer;
-				if (_isFile && !IsScriptFile(_renameTarget)) _newName += _renameTarget.extension().string();
-
-				std::filesystem::path _result;
-				const AssetReferences::Renames _renames = AssetReferences::NamesOf(_renameTarget, _renameTarget.parent_path() / _newName);
-				_renameError = RenameEntry(_renameTarget, _newName, _result);
-				if (_renameError.empty())
-				{
-					FollowMove(_context, _renames, _renameTarget, _result);
-					LOG_MSG("Renamed " + _renameTarget.generic_string() + " to " + _result.generic_string());
-					_selected = _result;
-					ClearThumbnails();
-					ImGui::CloseCurrentPopup();
-				}
-			}
-			ImGui::SameLine();
-			if (ImGui::Button("Cancel", ImVec2(110.f, 0.f)))
-				ImGui::CloseCurrentPopup();
-			ImGui::EndPopup();
-		}
-
-		// ---- Confirmation before anything is deleted.
-		if (_askDelete)
-		{
-			ImGui::OpenPopup("Delete from Content");
-			_askDelete = false;
-		}
-		if (ImGui::BeginPopupModal("Delete from Content", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-		{
-			ImGui::TextUnformatted("These will be moved to the Recycle Bin:");
-			for (const std::filesystem::path& _file : _pendingDelete)
-			{
-				ImGui::BulletText("%s", _file.generic_string().c_str());
-				if (std::filesystem::is_directory(_file))
-					ImGui::TextDisabled("    (the folder and everything in it)");
-			}
-			ImGui::Spacing();
-
-			if (ImGui::Button("Delete", ImVec2(110.f, 0.f)))
-			{
-				bool _scriptsDeleted = false;
-				for (const std::filesystem::path& _file : _pendingDelete)
-				{
-					const std::string _extension = LowerExtension(_file);
-					if (_extension == ".h" || _extension == ".cpp") _scriptsDeleted = true;
-					if (std::filesystem::is_directory(_file)) _scriptsDeleted = true;	// may hold scripts
-				}
-
-				if (MoveToRecycleBin(_pendingDelete))
-					LOG_MSG("Moved to the Recycle Bin: " + _pendingDelete.front().generic_string() + (_pendingDelete.size() > 1 ? " (+ its companion file)" : ""));
-				else
-					LOG_ERROR("Cannot delete " + _pendingDelete.front().generic_string() + " (file in use?)");
-
-				_selected.clear();
-				_pendingDelete.clear();
-				ClearThumbnails();	// a picture may have been shown for a file that is gone
-				if (_scriptsDeleted) RefreshSolution(true);	// they must leave the Visual Studio project too
-				ImGui::CloseCurrentPopup();
-			}
-			ImGui::SameLine();
-			if (ImGui::Button("Cancel", ImVec2(110.f, 0.f)))
-			{
-				_pendingDelete.clear();
-				ImGui::CloseCurrentPopup();
-			}
-			ImGui::EndPopup();
-		}
+		RecordMoves(_moved.size() == 1 ? "Move " + _moved.front().first.filename().string() : "Move " + std::to_string(_moved.size()) + " items", _moved);
+		g_moveSource.clear();
+		g_dragSelection.clear();
 	}
-	ImGui::End();
 
+	// ---- Explorer files: into the browser under the mouse (its folder tile, or its folder), else the one used last.
 	if (_dropped)
 	{
-		if (!std::filesystem::exists(_current) || IsInternalPath(_current)) _current = CONTENT_DIRECTORY;
-		const std::filesystem::path _folder = _dropFolder.empty() ? _current : _dropFolder;
-		const std::vector<std::filesystem::path> _imported = ImportDropped(_drop.paths, _folder);
-		if (!_imported.empty())
-		{
-			LOG_MSG("Content: " + std::to_string(_imported.size()) + " item(s) imported into " + PrintablePath(_folder));
-			_current = _folder;
-			_selected = _imported.front();
-			ClearThumbnails();
-			ImGui::SetWindowFocus("Content");	// show where they went
-		}
+		int _target = state.active;
+		for (size_t _i = 0; _i < state.rects.size() && _i < state.browsers.size(); ++_i)
+			if (state.rects[_i].Contains(_drop.position)) _target = static_cast<int>(_i);
+		BrowserState& _browser = state.browsers[std::clamp(_target, 0, static_cast<int>(state.browsers.size()) - 1)];
+		ImportInto(_browser, _drop.paths, _browser.dropFolder.empty() ? _browser.current : _browser.dropFolder);	// asks when a name is taken
 	}
-	g_shownFolder = _current;
-	g_selectedEntry = _selected;
+
+	DrawReferenceViewer(_context, state.browsers[std::clamp(state.active, 0, static_cast<int>(state.browsers.size()) - 1)]);
+
+	if (state.undoFiles) UndoFiles(_context);
+	if (state.redoFiles) RedoFiles(_context);
+	state.undoFiles = state.redoFiles = false;
+
+	const BrowserState& _active = state.browsers[std::clamp(state.active, 0, static_cast<int>(state.browsers.size()) - 1)];
+	g_shownFolder = _active.current;
+	g_selectedEntry = _active.selected;
 }

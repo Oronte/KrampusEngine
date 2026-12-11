@@ -3,6 +3,7 @@
 #include "EditorScene.h"
 #include "EditorBuild.h"
 #include "ContentInternal.h"
+#include "ContentBrowser.h"
 #include "Core/ContentPath.h"
 #include "Core/ObjectAsset.h"
 #include "Reflection/Reflection.h"
@@ -15,22 +16,8 @@ using namespace Krampus;
 
 void Krampus::OpenAsset(EditorContext& _context, const std::filesystem::path& _file)
 {
-	LOG(VerbosityType::Log, "Content: open " + _file.generic_string());
-	const std::string _extension = ContentInternal::LowerExtension(_file);
-	const std::string _name = ContentPath::AssetNameOf(_file);
-
-	if (_extension == ".ka7")									RequestOpenScene(_context, _file);
-	else if (ContentInternal::IsScriptFile(_file))				OpenSolution(_file);
-	else if (_extension == ".kshape")							OpenShapeEditor(_name);
-	else if (_extension == ".kcurve")							OpenCurveEditor(_name);
-	else if (_extension == ".kinputaction")						OpenInputMappingEditor(_name, "");
-	else if (_extension == ".kinputcontext")					OpenInputMappingEditor("", _name);
-	else if (_extension == ".frag" || _extension == ".vert")	OpenShaderEditor(_name);
-	else if (_extension == ".kanim")							OpenAnimationFile(_name);
-	else if (_extension == ".kanimgraph")						OpenAnimationGraphFile(_name);
-	else if (_extension == ObjectAsset::PARTICLES || _extension == ObjectAsset::MATERIAL || _extension == ObjectAsset::DATA)
-																OpenObjectAsset(_name, _extension);
-	else														ContentInternal::OpenWithSystem(_file);
+	ContentInternal::NoteRecent(_file);	// Content > Recent
+	AssetTypes::Open(_context, _file);
 }
 
 std::filesystem::path Krampus::DraggedAsset()

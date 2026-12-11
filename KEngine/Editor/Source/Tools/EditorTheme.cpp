@@ -60,6 +60,17 @@ namespace
 		{ "Notification: success", Rgb(0x6BCB77),						Rgb(0x6BCB77), "Text of the notifications of something that worked (Scene saved, Compile OK, Package ready)." },
 		{ "Outliner: folder",	Rgb(0xD9A441),							Rgb(0xD9A441), "World Outliner: the folders that have no color of their own (right click on a folder > Set Folder Color)." },
 		{ "Outliner: search match", Rgb(0xF5C542),						Rgb(0xB07D00), "World Outliner: the letters of a name that the search found." },
+		{ "Content: folder",		Rgb(0xD9A441),						Rgb(0xD9A441), "Content browser: the folders." },
+		{ "Content: scene",		Rgb(0xE8833A),						Rgb(0xE8833A), "Content browser: the scenes (.ka7), on their icon, type strip and filter." },
+		{ "Content: script",		Rgb(0xD9C24A),						Rgb(0xD9C24A), "Content browser: the C++ scripts." },
+		{ "Content: texture",	Rgb(0x4C8DF6),						Rgb(0x4C8DF6), "Content browser: the textures (pictures)." },
+		{ "Content: audio",		Rgb(0x4FB86A),						Rgb(0x4FB86A), "Content browser: the sounds and music." },
+		{ "Content: font",		Rgb(0xB0B6C2),						Rgb(0xB0B6C2), "Content browser: the fonts." },
+		{ "Content: animation",	Rgb(0x9B6BE8),						Rgb(0x9B6BE8), "Content browser: the animations and animation graphs." },
+		{ "Content: shader",		Rgb(0xE06BB0),						Rgb(0xE06BB0), "Content browser: the shaders, materials and particle presets." },
+		{ "Content: shape",		Rgb(0x45C2D6),						Rgb(0x45C2D6), "Content browser: the shapes (polygons)." },
+		{ "Content: input",		Rgb(0x3FB8A6),						Rgb(0x3FB8A6), "Content browser: the input actions and contexts." },
+		{ "Content: other",		Rgb(0x8C93A0),						Rgb(0x8C93A0), "Content browser: the data assets and the files of no known type." },
 	} };
 
 	std::array<ImVec4, CUSTOM_COUNT> customColors;

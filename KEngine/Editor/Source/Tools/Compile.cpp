@@ -1,6 +1,8 @@
 #include "EditorContext.h"
 #include "EditorScene.h"
 #include "EditorBuild.h"
+#include "BuildDiagnostics.h"
+#include "EditorTools.h"
 
 #include "Core/Engine.h"
 
@@ -11,10 +13,13 @@
 #include <shellapi.h>
 #include <imgui.h>
 #include <future>
+#include <fstream>
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shell32.lib")
 
 using namespace Krampus;
+
+KDEFINE_LOG_CATEGORY(LogBuild, Log);
 
 #ifndef KRAMPUS_CMAKE_COMMAND
 #define KRAMPUS_CMAKE_COMMAND "cmake"
@@ -30,7 +35,9 @@ namespace
 		HANDLE						process		= nullptr;
 		HANDLE						pipe		= nullptr;
 		std::string					pending;						// output of the compiler not yet cut in lines
-		std::set<std::string>		reported;						// error lines already shown (MSBuild repeats some)
+		BuildParser					parser;							// the diagnostics, also shown by the Error List (it reads the raw log)
+		std::ofstream				raw;							// every line, as the compiler wrote it (BuildLogs)
+		std::chrono::steady_clock::time_point start;
 		int							errors		= 0;
 		int							warnings	= 0;
 		bool						shipping	= false;						// the Package target (Ship configuration) instead of EditorModule
@@ -42,43 +49,64 @@ namespace
 	CompileState g_compile;
 	int g_failedErrors = -1;	// FailedBuildErrors
 
-	std::string Lower(std::string _text)
+	/// <summary>A log entry keeps its file and function as pointers (Logger.h): these strings live as long as the module.</summary>
+	const char* Interned(const std::string& _text)
 	{
-		std::transform(_text.begin(), _text.end(), _text.begin(), [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
-		return _text;
+		static std::set<std::string> _strings;
+		return _strings.insert(_text).first->c_str();
+	}
+
+	/// <summary>A diagnostic in the Console, with its own file and line as the source (a double click opens it there).</summary>
+	void LogDiagnostic(const BuildDiagnostic& _diagnostic)
+	{
+		const VerbosityType _type = _diagnostic.severity == BuildSeverity::Error ? VerbosityType::Error
+			: _diagnostic.severity == BuildSeverity::Warning ? VerbosityType::Warning : VerbosityType::Log;
+		std::string _text = (_diagnostic.code.empty() ? std::string() : _diagnostic.code + ": ") + _diagnostic.message;
+		if (_diagnostic.file.empty() && !_diagnostic.tool.empty()) _text = _diagnostic.tool + ": " + _text;
+		for (const std::string& _extra : _diagnostic.extra) _text += "\n" + _extra;
+		Logger::PrintLog(&LogBuild, _type, std::move(_text), Interned(_diagnostic.file), Interned(_diagnostic.code), _diagnostic.line);
 	}
 
 	void HandleLine(std::string _line)
 	{
-		while (!_line.empty() && (_line.back() == '\r' || _line.back() == ' ')) _line.pop_back();
-		if (_line.empty()) return;
+		while (!_line.empty() && _line.back() == '\r') _line.pop_back();
+		if (g_compile.raw) g_compile.raw << _line << '\n';
 
-		// Strip the project path at the end of MSBuild lines: "file.cpp(12,3): error C2065: ... [C:\...\X.vcxproj]"
-		const size_t _bracket = _line.rfind(" [");
-		if (_bracket != std::string::npos && _line.back() == ']') _line.resize(_bracket);
+		const size_t _before = g_compile.parser.Diagnostics().size();
+		g_compile.parser.Feed(_line);
+		// A template error goes on for a few lines: it is written to the Console when the next one starts (or at the end).
+		if (g_compile.parser.Diagnostics().size() > _before && _before > 0) LogDiagnostic(g_compile.parser.Diagnostics()[_before - 1]);
+		g_compile.errors = g_compile.parser.Count(BuildSeverity::Error);
+		g_compile.warnings = g_compile.parser.Count(BuildSeverity::Warning);
+		if (g_compile.parser.LineOwners().back() >= 0) return;
 
-		const std::string _lower = Lower(_line);
-		if (_lower.find(": error") != std::string::npos || _lower.find("fatal error") != std::string::npos || _lower.find(" error ") != std::string::npos)
+		const std::string _trimmed = _line.substr(std::min(_line.size(), _line.find_first_not_of(' ')));
+		if (_trimmed.find("EditorModule.vcxproj ->") != std::string::npos || _trimmed.find("KrampusGame.vcxproj ->") != std::string::npos)
+			KLOG(LogBuild, Display, _trimmed);
+		else if (_trimmed.rfind("-- Package", 0) == 0)
+			KLOG(LogBuild, Display, _trimmed.substr(3));	// what the package script says
+	}
+
+	const std::filesystem::path BUILD_LOGS = "Saved/Logs/Build";
+	constexpr size_t KEPT_BUILD_LOGS = 10;
+
+	/// <summary>A new raw log for this build; the oldest ones beyond KEPT_BUILD_LOGS go.</summary>
+	std::filesystem::path NewBuildLog(const std::string& _target, const std::string& _config)
+	{
+		std::error_code _error;
+		std::filesystem::create_directories(BUILD_LOGS, _error);
+		std::vector<std::filesystem::path> _logs = BuildLogs();
+		while (_logs.size() >= KEPT_BUILD_LOGS)
 		{
-			if (g_compile.reported.insert(_line).second)
-			{
-				++g_compile.errors;
-				LOG_ERROR(_line);
-			}
+			std::filesystem::remove(_logs.back(), _error);
+			_logs.pop_back();
 		}
-		else if (_lower.find("warning") != std::string::npos)
-		{
-			++g_compile.warnings;
-			if (_lower.find("cmake warning") != std::string::npos) LOG_WARNING(_line);	// the package script warns about a missing scene...
-		}
-		else if (_line.find("EditorModule.vcxproj ->") != std::string::npos || _line.find("KrampusGame.vcxproj ->") != std::string::npos)
-		{
-			LOG_MSG(_line);
-		}
-		else if (_line.rfind("-- Package", 0) == 0)
-		{
-			LOG_MSG(_line.substr(3));	// what the package script says
-		}
+		const std::time_t _now = std::time(nullptr);
+		std::tm _time{ };
+		localtime_s(&_time, &_now);
+		char _stamp[32];
+		std::strftime(_stamp, sizeof(_stamp), "%Y-%m-%d_%H-%M-%S", &_time);
+		return BUILD_LOGS / ("Build_" + std::string(_stamp) + "_" + _target + "_" + _config + ".log");
 	}
 
 	void ReadOutput()
@@ -98,6 +126,7 @@ namespace
 			HandleLine(g_compile.pending.substr(0, _end));
 			g_compile.pending.erase(0, _end + 1);
 		}
+		if (g_compile.raw) g_compile.raw.flush();	// the Error List reads the file while the build runs
 	}
 }
 
@@ -224,12 +253,17 @@ namespace
 	CloseHandle(_process.hThread);
 	WriteBuildLock(_process.dwProcessId);
 	g_compile = CompileState { };
+	g_compile.start = std::chrono::steady_clock::now();
+	g_compile.raw.open(NewBuildLog(_target, _config), std::ios::trunc);
+	// The first line says what the build is (the Error List shows it); the compiler's own lines follow.
+	g_compile.raw << "# Krampus build: " << _target << " (" << _config << ")\n";
+	g_compile.raw.flush();
 	g_failedErrors = -1;
 	g_compile.process = _process.hProcess;
 	g_compile.pipe = _read;
 	g_compile.shipping = _shipping;
 	g_compile.notification = NotifyProgress(_shipping ? "Packaging the game..." : "Compiling...");
-	LOG_MSG(_shipping ? "Packaging the game (Ship build: the engine and the game are compiled again and gathered with their Content and the runtime DLLs in a folder, a few minutes the first time)..."
+	KLOG(LogBuild, Display, _shipping ? "Packaging the game (Ship build: the engine and the game are compiled again and gathered with their Content and the runtime DLLs in a folder, a few minutes the first time)..."
 		: std::string("Compiling EditorModule (") + _config + ")...");
 	}
 }
@@ -401,9 +435,13 @@ void Krampus::PumpCompile()
 
 	ReadOutput();
 	if (!g_compile.pending.empty()) HandleLine(g_compile.pending);
+	if (!g_compile.parser.Diagnostics().empty()) LogDiagnostic(g_compile.parser.Diagnostics().back());	// the last one waited for its lines
+	const double _seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_compile.start).count();
 
 	DWORD _exitCode = 1;
 	GetExitCodeProcess(g_compile.process, &_exitCode);
+	if (g_compile.raw) g_compile.raw << "# Krampus result: exit " << _exitCode << ", " << std::format("{:.1f}", _seconds) << " s\n";
+	g_compile.raw.close();
 	CloseHandle(g_compile.process);
 	CloseHandle(g_compile.pipe);
 	RemoveBuildLock();
@@ -418,7 +456,10 @@ void Krampus::PumpCompile()
 
 	std::vector<NotifyAction> _actions;
 	if (_exitCode != 0)
-		_actions.push_back({ "Console", "Shows the Console, where the compiler errors are.", [] { ImGui::SetWindowFocus("Console"); } });
+	{
+		_actions.push_back({ "Error List", "Shows the errors of this build: double click one to open its file at its line.", [] { OpenBuildWindow(false); } });
+		_actions.push_back({ _shipping ? "Packaging Log" : "Build Output", "Shows every line the compiler wrote for this build (Build window, Output tab).", [] { OpenBuildWindow(true); } });
+	}
 	else if (_shipping)
 		_actions.push_back({ "Open folder", "Opens the folder of the packaged game in the Explorer.", [_packageDir]
 			{ ShellExecuteW(nullptr, L"open", std::filesystem::absolute(_packageDir).c_str(), nullptr, nullptr, SW_SHOWNORMAL); } });
@@ -426,13 +467,24 @@ void Krampus::PumpCompile()
 	else FinishProgress(_notification, std::string(_shipping ? "Package" : "Compile") + " failed (" + std::to_string(_errors) + " errors)",
 		NotifyType::Error, std::move(_actions));
 
+	const std::string _took = std::format(" in {:.1f} s", _seconds);
 	if (_exitCode == 0 && _shipping)
-		LOG_MSG("Package ready: " + std::filesystem::absolute(_packageDir).generic_string() + " (copy the whole folder to another PC and run "
+		KLOG(LogBuild, Display, "Package ready" + _took + ": " + std::filesystem::absolute(_packageDir).generic_string() + " (copy the whole folder to another PC and run "
 			+ _packageDir.filename().string() + ".exe: nothing to install).");
 	else if (_exitCode == 0)
-		LOG_MSG("Compilation succeeded (" + std::to_string(_warnings) + " warnings). The game reloads in a moment.");
+		KLOG(LogBuild, Display, "Compilation succeeded" + _took + " (" + std::to_string(_warnings) + " warnings). The game reloads in a moment.");
 	else if (_shipping)
-		LOG_ERROR("Packaging FAILED (" + std::to_string(_errors) + " errors, see above).");
+		KLOG(LogBuild, Error, "Packaging FAILED" + _took + " (" + std::to_string(_errors) + " errors, " + std::to_string(_warnings) + " warnings: Build > Error List).");
 	else
-		LOG_ERROR("Compilation FAILED (" + std::to_string(_errors) + " errors, see above). Fix them and press Compile again.");
+		KLOG(LogBuild, Error, "Compilation FAILED" + _took + " (" + std::to_string(_errors) + " errors, " + std::to_string(_warnings) + " warnings: Build > Error List). Fix them and press Compile again.");
+}
+
+std::vector<std::filesystem::path> Krampus::BuildLogs()
+{
+	std::vector<std::filesystem::path> _logs;
+	std::error_code _error;
+	for (auto _it = std::filesystem::directory_iterator(BUILD_LOGS, _error); !_error && _it != std::filesystem::directory_iterator(); _it.increment(_error))
+		if (_it->path().extension() == ".log" && _it->path().filename().string().rfind("Build_", 0) == 0) _logs.push_back(_it->path());
+	std::sort(_logs.begin(), _logs.end(), std::greater<>());	// the date is in the name
+	return _logs;
 }

@@ -28,8 +28,8 @@ void Krampus::DrawAssetsMenu(EditorContext& _context)
 		const std::vector<NewAsset>& _kinds = NewAssetKinds();
 		for (int _i = 0; _i < static_cast<int>(_kinds.size()); ++_i)
 		{
-			if (ImGui::MenuItem(_kinds[_i].label)) { g_menuRequests.createKind = _i; _ask(); }
-			EditorUI::Tooltip(_kinds[_i].tooltip);
+			if (ImGui::MenuItem(_kinds[_i].label.c_str())) { g_menuRequests.createKind = _i; _ask(); }
+			EditorUI::Tooltip(_kinds[_i].tooltip.c_str());
 		}
 		ImGui::EndMenu();
 	}

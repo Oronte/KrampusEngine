@@ -65,6 +65,7 @@ namespace Krampus
 		bool						resetLayoutRequested = false;	// Window > Reset Layout: the panels go back to the first-run layout
 		bool						focusRequested	= false;	// the Viewport frames the selection next frame (double click in the Hierarchy)
 		class OutlinerSettings*		outlinerSettings	= nullptr;	// columns of the World Outliner (EditorLayer::outlinerSettings)
+		class InspectorSettings*	inspectorSettings	= nullptr;	// preferences of the Inspector (EditorLayer::inspectorSettings)
 		std::function<void()>		savePreferences;			// writes the editor's preference files (after a change made outside the Settings window)
 		std::unordered_set<std::uint64_t>*	isolated	= nullptr;	// the ids of the Viewport's Isolation mode (EditorLayer::viewport.isolated): the Outliner isolates through it
 

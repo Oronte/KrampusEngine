@@ -1,6 +1,7 @@
 #include "EditorContext.h"
 #include "EditorTools.h"
 #include "EditorWidgets.h"
+#include "EditorPanels.h"
 #include "Utilities/Debug/Profiler.h"
 #include <imgui.h>
 #include <algorithm>
@@ -64,6 +65,26 @@ namespace Krampus
 		for (int _i = 0; _i < Profiler::HISTORY; ++_i) _ordered[_i] = _frameTimes[(Profiler::GetLastFrame() + 1 + _i) % Profiler::HISTORY];
 		const float _top = std::max(16.7f, Profiler::Highest(_frameTimes, Profiler::HISTORY) * 1.1f);
 		ImGui::PlotLines("##frames", _ordered.data(), Profiler::HISTORY, 0, "frame (ms)", 0.f, _top, ImVec2(-FLT_MIN, 70.f));
+		// The frame under the mouse: its logs (the Logger and the Profiler count the same frames, Engine::Tick).
+		const auto _slotAt = [](int _index) { return (Profiler::GetLastFrame() + 1 + _index) % Profiler::HISTORY; };
+		if (ImGui::IsItemHovered())
+		{
+			const ImVec2 _min = ImGui::GetItemRectMin(), _max = ImGui::GetItemRectMax();
+			const int _index = std::clamp(static_cast<int>((ImGui::GetIO().MousePos.x - _min.x) / std::max(1.f, _max.x - _min.x) * Profiler::HISTORY), 0, Profiler::HISTORY - 1);
+			const uint64_t _id = Profiler::GetFrameIds()[_slotAt(_index)];
+			if (_id > 0)
+			{
+				ImGui::SetTooltip("Frame %llu: %.2f ms\nClick: its logs in the Console.", static_cast<unsigned long long>(_id), _ordered[_index]);
+				if (ImGui::IsItemClicked()) ShowConsole("frame:" + std::to_string(_id));
+			}
+		}
+		if (ImGui::Button("Logs of the Slowest Frame"))
+		{
+			int _worst = Profiler::HISTORY - 1;
+			for (int _i = Profiler::HISTORY - g_frames; _i < Profiler::HISTORY; ++_i) if (_ordered[_i] > _ordered[_worst]) _worst = _i;
+			if (const uint64_t _id = Profiler::GetFrameIds()[_slotAt(_worst)]; _id > 0) ShowConsole("frame:" + std::to_string(_id));
+		}
+		EditorUI::Tooltip("Shows in the Console the lines logged during the slowest of the frames used (Frames). Or click a frame of the graph.");
 
 		if (ImGui::BeginTable("##sections", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY))
 		{

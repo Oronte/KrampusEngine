@@ -35,6 +35,17 @@ namespace Krampus
 			NotifySuccess,	// text of the notifications of something that worked (Scene saved, Compile OK)
 			OutlinerFolder,	// the folders of the World Outliner that have no color of their own
 			OutlinerMatch,	// the letters of a name that the World Outliner search found
+			ContentFolder,	// Content browser: the color of each type of asset (icon, type strip, filters)
+			ContentScene,
+			ContentScript,
+			ContentTexture,
+			ContentAudio,
+			ContentFont,
+			ContentAnimation,
+			ContentShader,
+			ContentShape,
+			ContentInput,
+			ContentOther,	// data assets and files of no known type
 			Count
 		};
 

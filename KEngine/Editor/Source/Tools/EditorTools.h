@@ -45,6 +45,13 @@ namespace Krampus
 	void DrawSpriteEditor(EditorContext& _context);
 	/// <summary>Opens the History window (Edit > History): the undo steps, a click goes back or forward to one.</summary>
 	void OpenHistoryWindow();
+	/// <summary>The Build window: the Error List (or the raw Output) of the last builds. _output: its Output tab.</summary>
+	void OpenBuildWindow(bool _output);
+	void DrawBuildWindow(EditorContext& _context);
+	/// <summary>Goes to the next (1) or previous (-1) error of the build shown, and opens its file at its line.</summary>
+	void BuildErrorStep(int _step);
+	/// <returns>The errors of the build the Error List shows (the newest when it was never opened).</returns>
+	int BuildErrorCount();
 	void DrawHistoryWindow(EditorContext& _context);
 	void DrawProfiler(EditorContext& _context);
 	void DrawNetworkWindow(EditorContext& _context);
@@ -75,6 +82,9 @@ namespace Krampus
 	void SaveInputMappingChanges();
 	/// <summary>True while the Input Mapping Editor has the focus: Undo, Redo, Save, Delete and Duplicate act on it, not on the scene.</summary>
 	bool InputMappingEditorFocused();
+
+	/// <summary>True while the Console has the keyboard: Ctrl+C, Ctrl+A and the arrows act on its lines, not on the scene.</summary>
+	bool ConsoleFocused();
 
 	/// <summary>Opens the Input Debugger (Tools > Input Debugger): devices, players, contexts, actions and history, live.</summary>
 	void OpenInputDebugger();

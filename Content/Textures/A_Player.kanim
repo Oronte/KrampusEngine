@@ -1,0 +1,4 @@
+# Krampus animation (Animation Editor)
+texture = Krampus Character Sprite Sheet.png
+start = Idle
+clips = Idle|8|1|385|18|74|73|0|1|0;Walk|8|1|385|104|76|73|0|1|0

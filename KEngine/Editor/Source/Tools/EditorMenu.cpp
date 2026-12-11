@@ -434,6 +434,7 @@ void Krampus::DrawMainMenuBar(EditorContext& _context, const std::function<void(
 			EditorUI::Tooltip("A new issue on the GitHub repository (opens the browser).");
 			ImGui::SeparatorText("Diagnostics");
 			FolderItem("Crash Reports", "Saved/Crashes", "One folder per crash of the editor (Saved/Crashes): attach it to an issue.");
+			Commands::MenuItem("Bug Report", _context);
 			ImGui::Separator();
 			if (ImGui::MenuItem("About KrampusEngine")) aboutRequested = true;
 			EditorUI::Tooltip("Versions of the engine and of its libraries.");
@@ -513,9 +514,10 @@ void Krampus::DrawMainMenuBar(EditorContext& _context, const std::function<void(
 		if (_failed) ImGui::PopStyleColor();
 		ImGui::SameLine();
 		if (ImGui::ArrowButton("##BuildMenu", ImGuiDir_Down)) ImGui::OpenPopup("##BuildMenuPopup");
-		EditorUI::Tooltip("More builds: Package Game, Open Package Folder, Open Solution.");
+		EditorUI::Tooltip("More builds: Error List, Package Game, Open Package Folder, Open Solution.");
 		if (ImGui::BeginPopup("##BuildMenuPopup"))
 		{
+			Commands::MenuItem("Error List", _context);
 			Commands::MenuItem("Package Game", _context);
 			Commands::MenuItem("Open Package Folder", _context);
 			ImGui::Separator();
@@ -664,6 +666,9 @@ void Krampus::DrawStatusBar(EditorContext& _context)
 		const ImVec4 _warning = EditorTheme::Get(EditorTheme::Custom::ConsoleWarning);
 		const auto _separator = []() { ImGui::SameLine(0.f, 12.f); ImGui::TextDisabled("|"); ImGui::SameLine(0.f, 12.f); };
 
+		DrawContentDrawerButton();
+		_separator();
+
 		// Mode
 		if (_context.playing) ImGui::TextColored(EditorTheme::Get(EditorTheme::Custom::PlayMode), "Playing");
 		else ImGui::TextUnformatted("Editing");
@@ -694,7 +699,11 @@ void Krampus::DrawStatusBar(EditorContext& _context)
 		const std::string _build = IsCompiling() ? (IsShipping() ? "Packaging..." : "Compiling...") : "";
 		char _fps[32];
 		std::snprintf(_fps, sizeof(_fps), "%.0f FPS", ImGui::GetIO().Framerate);
-		const float _right = ImGui::CalcTextSize(_fps).x + (_build.empty() ? 0.f : ImGui::CalcTextSize(_build.c_str()).x + ImGui::GetTextLineHeight() + 36.f) + ImGui::GetStyle().WindowPadding.x * 2.f + ImGui::GetStyle().ItemSpacing.x * 2.f;
+		const ConsoleIndicator _logs = GetConsoleIndicator();
+		const std::string _warnings = std::string(Icons::Warning) + " " + std::to_string(_logs.warnings);
+		const std::string _errors = std::string(Icons::Error) + " " + std::to_string(_logs.errors) + (_logs.unseenErrors ? " new" : "");
+		const float _indicator = ImGui::CalcTextSize(_warnings.c_str()).x + ImGui::CalcTextSize(_errors.c_str()).x + 40.f;
+		const float _right = _indicator + ImGui::CalcTextSize(_fps).x + (_build.empty() ? 0.f : ImGui::CalcTextSize(_build.c_str()).x + ImGui::GetTextLineHeight() + 36.f) + ImGui::GetStyle().WindowPadding.x * 2.f + ImGui::GetStyle().ItemSpacing.x * 2.f;
 		ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 20.f, ImGui::GetWindowWidth() - _right));
 		if (!_build.empty())
 		{
@@ -703,6 +712,27 @@ void Krampus::DrawStatusBar(EditorContext& _context)
 			ImGui::TextColored(_warning, "%s", _build.c_str());
 			ImGui::SameLine(0.f, 30.f);
 		}
+		// Warnings and errors of the Console: a click shows them there.
+		const auto _count = [](const std::string& _text, const ImVec4& _color, bool _lit, const char* _tooltip, const char* _search, float _glow = 0.f)
+		{
+			if (_glow > 0.f)	// a new error: a soft glow behind the count that fades (once, never a blink)
+			{
+				ImVec4 _back = _color;
+				_back.w = 0.35f * _glow;
+				const ImVec2 _at = ImGui::GetCursorScreenPos(), _size = ImGui::CalcTextSize(_text.c_str());
+				ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(_at.x - 4.f, _at.y - 1.f), ImVec2(_at.x + _size.x + 4.f, _at.y + _size.y + 1.f), ImGui::GetColorU32(_back), 3.f);
+			}
+			if (_lit) ImGui::TextColored(_color, "%s", _text.c_str());
+			else ImGui::TextDisabled("%s", _text.c_str());
+			if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			EditorUI::Tooltip(_tooltip);
+			if (ImGui::IsItemClicked()) ShowConsole(_search);
+		};
+		_count(_warnings, _warning, _logs.warnings > 0, "Warnings in the Console now (since its last Clear; the oldest lines past Max Lines are dropped). Click: show them.", "level:warning");
+		ImGui::SameLine(0.f, 10.f);
+		_count(_errors, EditorTheme::Get(EditorTheme::Custom::ConsoleError), _logs.errors > 0,
+			"Errors in the Console now (since its last Clear; the oldest lines past Max Lines are dropped). \"new\": some came since the Console last had the focus. Click: show them.", "level:error,fatal", _logs.glow);
+		ImGui::SameLine(0.f, 20.f);
 		ImGui::TextDisabled("%s", _fps);
 
 		ImGui::EndMenuBar();

@@ -56,6 +56,7 @@ namespace Krampus
 			Type* _rawActor = _actor.get();
 			actors.push_back(std::move(_actor));
 			_rawActor->Construct();
+			ClassDefaults::Note(*_rawActor, true);
 			if (isPlaying) _rawActor->BeginPlay();
 			LOG(VerbosityType::Verbose, "Actor: spawned " + _rawActor->GetName() + " (" + std::string(typeid(Type).name()) + ")");
 			return _rawActor;
@@ -76,6 +77,7 @@ namespace Krampus
 			actors.push_back(std::move(_actor));
 			_rawActor->SetTransform(_transform);
 			_rawActor->Construct();
+			ClassDefaults::Note(*_rawActor, true);
 			if (isPlaying) _rawActor->BeginPlay();
 			LOG(VerbosityType::Verbose, "Actor: spawned " + _rawActor->GetName() + " (" + std::string(typeid(Type).name()) + ")");
 			return _rawActor;

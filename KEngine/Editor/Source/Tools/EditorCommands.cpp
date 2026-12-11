@@ -1,7 +1,9 @@
 #include "EditorCommands.h"
+#include "InspectorSettings.h"
 #include "EditorScene.h"
 #include "EditorBuild.h"
 #include "EditorTools.h"
+#include "EditorPanels.h"
 #include "EditorPlugin.h"
 #include "EditorWidgets.h"
 #include "GameplayTagWidgets.h"
@@ -26,7 +28,7 @@ namespace
 	// The Curve Editor and the Input Mapping Editor answer Undo, Copy, Save... themselves while they have the focus.
 	bool SceneKeys()
 	{
-		return !CurveEditorFocused() && !InputMappingEditorFocused();
+		return !CurveEditorFocused() && !InputMappingEditorFocused() && !ConsoleFocused();
 	}
 
 	void Add(const char* _category, const char* _id, std::function<void(EditorContext&)> _run, const char* _tooltip = "",
@@ -77,13 +79,13 @@ void Commands::Initialize()
 
 	// ---- Edit
 	Add("Edit", "Undo", [](EditorContext& _c) { _c.history.Undo(_c); }, "Takes back the last change of the scene.",
-		[](EditorContext& _c) { return _c.history.CanUndo() && !_c.playing && SceneKeys(); });
+		[](EditorContext& _c) { return _c.history.CanUndo() && !_c.playing && SceneKeys() && !ContentBrowserFocused(); });
 	Last().label = [](EditorContext& _c) { return _c.history.CanUndo() ? "Undo " + _c.history.UndoLabel() : std::string("Undo"); };
 	Add("Edit", "Redo", [](EditorContext& _c) { _c.history.Redo(_c); }, "Does again the last change taken back.",
-		[](EditorContext& _c) { return _c.history.CanRedo() && !_c.playing && SceneKeys(); });
+		[](EditorContext& _c) { return _c.history.CanRedo() && !_c.playing && SceneKeys() && !ContentBrowserFocused(); });
 	Last().label = [](EditorContext& _c) { return _c.history.CanRedo() ? "Redo " + _c.history.RedoLabel() : std::string("Redo"); };
 	Add("Edit", "Redo (second key)", [](EditorContext& _c) { _c.history.Redo(_c); }, "",
-		[](EditorContext& _c) { return _c.history.CanRedo() && !_c.playing && SceneKeys(); });
+		[](EditorContext& _c) { return _c.history.CanRedo() && !_c.playing && SceneKeys() && !ContentBrowserFocused(); });
 	Last().inPalette = false;
 	Add("Edit", "History", [](EditorContext&) { OpenHistoryWindow(); },
 		"Every change of the scene, oldest first: a click goes back (or forward) to just after one.");
@@ -119,6 +121,16 @@ void Commands::Initialize()
 			if (_errors > 0) return "Compile (" + std::to_string(_errors) + (_errors == 1 ? " error)" : " errors)");
 			return std::string(_errors == 0 ? "Compile (failed)" : "Compile");
 		};
+	Add("Help", "Bug Report", [](EditorContext&) { OpenBugReport(); },
+		"A local Markdown report to attach to an issue: environment, scene, plugins, Console lines, last build, last crash. You choose what goes in; nothing is sent.");
+	Last().keywords = "issue crash report logs diagnostics";
+	Add("Build", "Error List", [](EditorContext&) { OpenBuildWindow(false); },
+		"The errors and warnings of the last builds (Compile, Package): double click one to open its file at its line. Output: what the compiler wrote.");
+	Last().keywords = "build output diagnostics compiler warnings";
+	Add("Build", "Next Build Error", [](EditorContext&) { BuildErrorStep(1); },
+		"Opens the file of the next error of the last build, at its line (and shows it in the Error List).", [](EditorContext&) { return BuildErrorCount() > 0; });
+	Add("Build", "Previous Build Error", [](EditorContext&) { BuildErrorStep(-1); },
+		"Opens the file of the previous error of the last build, at its line.", [](EditorContext&) { return BuildErrorCount() > 0; });
 	Add("Build", "Open Solution", [](EditorContext&) { OpenSolution(); },
 		"Opens the Visual Studio solution. Build EditorModule there (Ctrl+B): the editor reloads the game by itself.");
 	Add("Build", "Package Game", [](EditorContext& _c) { StartShip(_c); },
@@ -139,6 +151,7 @@ void Commands::Initialize()
 	Tool("Animation Editor", &OpenAnimationEditor, "Edits the animation of the selected actor or widget (frames, timing, events).");
 	Tool("Animation Graph", &OpenAnimationGraph, "The state machine of the selected AnimationComponentSM: states, transitions and their conditions.");
 	Tool("Sprite Editor", &OpenSpriteEditor, "Transparent pixels, trim, pivot and collider of the selected actor's sprite.");
+	Add("Tools", "Content Drawer", [](EditorContext&) { ToggleContentDrawer(); }, "Opens or hides the Content Drawer: the Content browser, sliding up from the bottom of the editor.");
 	Add("Tools", "Shape Editor", [](EditorContext&) { OpenShapeEditor(); }, "The polygons of Content/Shapes, used by the \"polygon\" properties.");
 	Add("Tools", "Curve Editor", [](EditorContext&) { OpenCurveEditor(); }, "Float curves of Content/Curves (like Unreal's UCurveFloat): read by scripts through a CurveFloat property.");
 	Add("Tools", "Shader Editor", [](EditorContext&) { OpenShaderEditor(); }, "The sprite shaders of Content/Shaders, with a live preview.");
@@ -154,6 +167,18 @@ void Commands::Initialize()
 		"Shows the navigation meshes, modifiers, links and agent paths in the Viewport.");
 	Last().checked = [](EditorContext&) { return NavigationSystem::showNavigation; };
 	Last().globalShortcut = false;	// the Viewport checks its key while the mouse is over it
+
+	// ---- Inspector (its preferences: Settings > Editor > Inspector)
+	Add("View", "Inspector: Show All Components", [](EditorContext& _c)
+		{
+			_c.inspectorSettings->showAllComponents = !_c.inspectorSettings->showAllComponents;
+			if (_c.savePreferences) _c.savePreferences();
+		},
+		"The Inspector shows the actor and all its components one under the other (off: only the one picked in its list).",
+		[](EditorContext& _c) { return _c.inspectorSettings != nullptr; });
+	Last().checked = [](EditorContext& _c) { return _c.inspectorSettings && _c.inspectorSettings->showAllComponents; };
+	Add("View", "Inspector Preferences", [](EditorContext& _c) { _c.OpenSettings(false, "Inspector"); },
+		"What the Inspector shows: list of components, groups open or closed, tools, C++ names, status bar.");
 
 	// Synonyms for the Command palette: the words someone may type instead of the name.
 	const std::pair<const char*, const char*> _keywords[] =

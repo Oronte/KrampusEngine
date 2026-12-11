@@ -5,12 +5,12 @@
 #include <string>
 #include <vector>
 #include "EditorAssets.h"
+#include "AssetTypes.h"
+#include "AssetRegistry.h"
 
 // What the files ContentPanel*.cpp share (the Content browser is split in several files to stay readable).
 namespace Krampus::ContentInternal
 {
-	enum class Kind { Folder, Scene, Script, Texture, Audio, Font, Shape, Curve, Shader, InputAction, InputContext, Animation, AnimationGraph, Particles, Material, Data, Other };
-
 	inline constexpr const char* DRAG_CONTENT = DRAG_ASSET;
 
 	// The Assets menu of the menu bar (ContentMenu.cpp) and the Content browser: the browser copies what it shows each frame, the menu
@@ -32,6 +32,7 @@ namespace Krampus::ContentInternal
 	// A move asked by a drop (tile or folder tree), done after the lists are drawn.
 	inline std::filesystem::path g_moveSource;
 	inline std::filesystem::path g_moveFolder;
+	inline std::vector<std::filesystem::path> g_dragSelection;	// the files dragged with the one in the payload (the selection it was in)
 
 	// ContentIcons.cpp: what a file is and how it is drawn
 	bool IsIdentifier(const std::string& _name);
@@ -44,10 +45,9 @@ namespace Krampus::ContentInternal
 	std::string CurveNameOf(const std::filesystem::path& _file);
 	// "Vehicle/Throttle" for Content/Input/Vehicle/Throttle.kinputaction: the name the Input Mapping Editor uses.
 	std::string InputNameOf(const std::filesystem::path& _file);
-	Kind KindOf(const std::filesystem::directory_entry& _entry);
-	const char* NameOfKind(const Kind& _kind);
-	void DrawIcon(ImDrawList* _draw, const ImVec2& _min, const ImVec2& _max, const std::filesystem::directory_entry& _entry, const Kind& _kind, const bool& _hovered);
-	std::string FileSizeText(const std::filesystem::directory_entry& _entry);
+	// _type: AssetTypes::Of(the entry), nullptr for a file no type claims.
+	void DrawIcon(ImDrawList* _draw, const ImVec2& _min, const ImVec2& _max, const std::filesystem::path& _path, const AssetType* _type, const bool& _hovered);
+	std::string FileSizeText(std::uintmax_t _bytes);
 
 	// ContentFiles.cpp: what can be done to the files (create, delete, rename, move, import)
 	std::filesystem::path NewFolderIn(const std::filesystem::path& _parent);
@@ -59,17 +59,19 @@ namespace Krampus::ContentInternal
 	std::string RenameEntry(const std::filesystem::path& _path, const std::string& _newName, std::filesystem::path& _result);
 	std::string MoveEntry(const std::filesystem::path& _source, const std::filesystem::path& _folder);
 	std::string PrintablePath(const std::filesystem::path& _path);
-	std::vector<std::filesystem::path> ImportDropped(const std::vector<std::filesystem::path>& _paths, const std::filesystem::path& _folder);
+	enum class ImportConflict { KeepBoth, Replace, Skip };	// what a dropped file does when the folder already has its name
+	std::vector<std::filesystem::path> ImportDropped(const std::vector<std::filesystem::path>& _paths, const std::filesystem::path& _folder, const ImportConflict& _conflict = ImportConflict::KeepBoth);
 
 	bool ValidFileName(const std::string& _name);
 
-	// ContentCreate.cpp: Create > ... in the right click menu
+	// ContentCreate.cpp: Create > ... in the right click menu, one entry per AssetCreator of the AssetTypes
 	struct NewAsset
 	{
-		const char*		label;
-		const char*		extension;
-		const char*		defaultName;
-		const char*		tooltip;
+		std::string		label;
+		std::string		extension;
+		std::string		defaultName;
+		std::string		tooltip;
+		std::string		category;	// of its type: the Add menu groups by it
 		std::function<bool(const std::filesystem::path& _file, const std::string& _name)>	create;	// writes the default content
 	};
 	const std::vector<NewAsset>& NewAssetKinds();
@@ -82,4 +84,10 @@ namespace Krampus::ContentInternal
 	bool IsFavorite(const std::filesystem::path& _folder);
 	void FavoriteMenuItem(const std::filesystem::path& _folder);
 	void DrawFavorites(std::filesystem::path& _current);
+
+	// ContentIndex.cpp: the index of Content (AssetRegistry) kept current by the file watcher; repairs what names a file moved outside.
+	AssetRegistry& ContentIndex();
+	void UpdateContentIndex(EditorContext& _context);	// each frame
+	void StopContentIndex();
+	void SaveOpenBrowsers();	// ContentPanel.cpp: the browsers open and how they look (ContentBrowser.cfg)							// EditorLayer::OnDetach: ends the watcher thread, saves the snapshot
 }

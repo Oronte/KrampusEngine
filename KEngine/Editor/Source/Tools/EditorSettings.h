@@ -27,7 +27,7 @@ namespace Krampus
 		KPROPERTY(Bool, snapToGrid) = false;						// the gizmo snaps (Shift does the opposite)
 		KPROPERTY_RANGE(Int, gridSize, 1, 512) = 32;				// world units between two lines, and the arrow keys step
 		KPROPERTY(Bool, showNavigation) = false;					// navigation meshes, modifiers, links and agent paths (key P)
-		KPROPERTY_RANGE(Int, consoleMaxLines, 100, 20000) = 2000;	// lines kept by the Console
+		KPROPERTY_RANGE(Int, consoleMaxLines, 100, 1000000) = 50000;	// lines kept by the Console
 		KPROPERTY(Bool, autoScrollConsole) = true;
 		KPROPERTY_AS(String, newSceneTemplate, Scene) = "";			// scene copied by File > New Scene (empty: an empty scene)
 		KPROPERTY_RANGE(Int, autoSaveMinutes, 0, 60) = 5;			// 0: no autosave

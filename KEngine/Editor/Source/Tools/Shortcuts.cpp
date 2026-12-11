@@ -2,6 +2,7 @@
 #include "Utilities/System/AtomicFile.h"
 #include <sstream>
 #include "EditorWidgets.h"
+#include "EditorTheme.h"
 #include <imgui_internal.h>
 
 using namespace Krampus;
@@ -32,6 +33,30 @@ namespace
 	}
 
 	std::string capturing;	// action waiting for its new key
+	char search[64] = "";	// the search of the Shortcuts page
+
+	// The groups of the Shortcuts page, in this order (an action's context says where it works, its category what it is about).
+	constexpr const char* CATEGORIES[] = { "Global", "Scene", "Editing", "Viewport", "World Outliner", "Inspector", "Content Browser",
+		"Build", "Play Mode", "Debug", "Curve Editor", "Input", "Console" };
+
+	std::string CategoryOf(const std::string& _id, const std::string& _context)
+	{
+		static const std::pair<const char*, const char*> BY_ID[] =
+		{
+			{ "Save Scene", "Scene" },
+			{ "Undo", "Editing" }, { "Redo", "Editing" }, { "Redo (second key)", "Editing" }, { "History", "Editing" },
+			{ "Copy", "Editing" }, { "Paste", "Editing" }, { "Duplicate", "Editing" }, { "Delete Selection", "Editing" }, { "Rename Actor", "Editing" },
+			{ "Play / Stop", "Play Mode" }, { "Pause / Resume", "Play Mode" }, { "Next Frame", "Play Mode" },
+			{ "Compile", "Build" }, { "Open Solution", "Build" }, { "Package Game", "Build" },
+			{ "Show Navigation", "Debug" }, { "Content Drawer", "Content Browser" }, { "Immersive Viewport", "Viewport" },
+		};
+		for (const auto& [_action, _category] : BY_ID)
+			if (_id == _action) return _category;
+		if (_context == "Outliner") return "World Outliner";
+		if (_context == "Content") return "Content Browser";
+		if (_context == "Input Mapping Editor") return "Input";
+		return _context;
+	}
 }
 
 std::string KeyChord::ToString() const
@@ -84,6 +109,8 @@ void Shortcuts::Initialize()
 		Action _action;
 		_action.id = _id;
 		_action.context = _context;
+		_action.category = CategoryOf(_id, _context);
+		assert(std::ranges::find_if(CATEGORIES, [&](const char* _c) { return _action.category == _c; }) != std::end(CATEGORIES) && "Shortcuts: add the category to CATEGORIES");
 		_action.defaults = _chord;
 		_action.chord = _chord;
 		_action.allowInText = _allowInText;
@@ -96,10 +123,13 @@ void Shortcuts::Initialize()
 	_add("Redo",				"Global",	{ ImGuiKey_Y, true, false, false });
 	_add("Redo (second key)",	"Global",	{ ImGuiKey_Z, true, true, false });
 	_add("History",				"Global",	{ ImGuiKey_H, true, false, false });
+	_add("Content Drawer",		"Global",	{ ImGuiKey_Space, true, false, false });
 	_add("Play / Stop",			"Global",	{ ImGuiKey_P, true, false, false });
 	_add("Pause / Resume",		"Global",	{ ImGuiKey_P, true, true, false });
 	_add("Next Frame",			"Global",	{ ImGuiKey_F10, false, false, false });
 	_add("Compile",				"Global",	{ ImGuiKey_F7, false, false, false }, true);
+	_add("Next Build Error",		"Global",	{ ImGuiKey_F8, false, false, false }, true);
+	_add("Previous Build Error",	"Global",	{ ImGuiKey_F8, false, true, false }, true);
 	_add("Command Palette",	"Global",	{ ImGuiKey_K, true, false, false });
 	_add("Open Solution",		"Global",	{ });
 	_add("Package Game",		"Global",	{ });
@@ -155,10 +185,37 @@ void Shortcuts::Initialize()
 	_add("Outliner: New Folder",	"Outliner",	{ ImGuiKey_N, true, true, false });
 	// The Inspector, while it has the keyboard (the arrows: while its list of components has it).
 	_add("Inspector: Search",				"Inspector",	{ ImGuiKey_F, true, false, false });
+	// The Console, while it has the keyboard.
+	_add("Console: Clear",				"Console",	{ ImGuiKey_L, true, false, false });
+	_add("Console: Search",				"Console",	{ ImGuiKey_F, true, false, false });
+	_add("Console: Copy",				"Console",	{ ImGuiKey_C, true, false, false });
+	_add("Console: Select All",			"Console",	{ ImGuiKey_A, true, false, false });
+	_add("Console: Jump to Latest",		"Console",	{ ImGuiKey_End, true, false, false });
+	_add("Console: Jump to Oldest",		"Console",	{ ImGuiKey_Home, true, false, false });
+	_add("Console: Previous Row",		"Console",	{ ImGuiKey_UpArrow, false, false, false });
+	_add("Console: Next Row",			"Console",	{ ImGuiKey_DownArrow, false, false, false });
+	_add("Console: Extend Up",			"Console",	{ ImGuiKey_UpArrow, false, true, false });
+	_add("Console: Extend Down",		"Console",	{ ImGuiKey_DownArrow, false, true, false });
+	_add("Console: Pause Display",		"Console",	{ });
+	_add("Console: Toggle Details",		"Console",	{ });
+	_add("Console: Next Result",		"Console",	{ ImGuiKey_F3, false, false, false }, true);
+	_add("Console: Previous Result",	"Console",	{ ImGuiKey_F3, false, true, false }, true);
+	_add("Console: Next Error",			"Console",	{ ImGuiKey_F4, false, false, false }, true);
+	_add("Console: Previous Error",		"Console",	{ ImGuiKey_F4, false, true, false }, true);
+	_add("Console: Toggle Bookmark",	"Console",	{ ImGuiKey_F2, true, false, false });
+	_add("Console: Next Bookmark",		"Console",	{ ImGuiKey_F2, false, false, false }, true);
+	_add("Console: Previous Bookmark",	"Console",	{ ImGuiKey_F2, false, true, false }, true);
+	_add("Console: Open Source",		"Console",	{ ImGuiKey_Enter, false, false, false });
+	_add("Console: Clear Selection",	"Console",	{ ImGuiKey_Escape, false, false, false });
 	_add("Inspector: Previous Component",	"Inspector",	{ ImGuiKey_UpArrow, false, false, false });
 	_add("Inspector: Next Component",		"Inspector",	{ ImGuiKey_DownArrow, false, false, false });
 	_add("Rename File",			"Content",	{ ImGuiKey_F2, false, false, false });
 	_add("Delete File",			"Content",	{ ImGuiKey_Delete, false, false, false });
+	_add("Content: Back",		"Content",	{ ImGuiKey_LeftArrow, false, false, true });
+	_add("Content: Forward",	"Content",	{ ImGuiKey_RightArrow, false, false, true });
+	_add("Content: Up",			"Content",	{ ImGuiKey_UpArrow, false, false, true });
+	_add("Content: Search",		"Content",	{ ImGuiKey_F, true, false, false });
+	_add("Content: Select All",	"Content",	{ ImGuiKey_A, true, false, false });
 	// The Curve Editor also answers Save Scene, Undo, Redo, Copy, Paste, Delete Selection and Focus Selection while it has the focus.
 	_add("Curve: Select All",	"Curve Editor",	{ ImGuiKey_A, true, false, false });
 	_add("Curve: Cubic Auto",	"Curve Editor",	{ ImGuiKey_1, false, false, false });
@@ -227,7 +284,6 @@ bool Shortcuts::Save()
 
 void Shortcuts::DrawSettingsPage()
 {
-	ImGui::SeparatorText("Shortcuts");
 	ImGui::TextWrapped("Click a key, then press the new one (with Ctrl, Shift or Alt if you want). Esc cancels. "
 		"Two actions of the same area cannot share a key: the older one is unbound.");
 	ImGui::TextDisabled("F5 (reload the game) belongs to the editor window itself and cannot be changed here.");
@@ -257,72 +313,112 @@ void Shortcuts::DrawSettingsPage()
 		}
 	}
 
-	if (ImGui::BeginTable("##shortcuts", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+	ImGui::SetNextItemWidth(-FLT_MIN);
+	EditorUI::SearchField("##shortcutsSearch", "Search an action, a key, an area...", search, sizeof(search),
+		"Finds an action by its name, its category, its key (\"Ctrl+S\") or the area where it works (\"Viewport\").");
+	const std::string _search = Lower(search);
+	const auto _matches = [&](const Action& _action)
 	{
-		ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 2.f);
-		ImGui::TableSetupColumn("Area", ImGuiTableColumnFlags_WidthStretch, 1.f);
-		ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.5f);
-		ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 110.f);
-		ImGui::TableHeadersRow();
+		return _search.empty() || Lower(_action.id).find(_search) != std::string::npos || Lower(_action.category).find(_search) != std::string::npos
+			|| Lower(_action.context).find(_search) != std::string::npos || Lower(_action.chord.ToString()).find(_search) != std::string::npos;
+	};
 
+	const auto _row = [&](Action& _action)
+	{
+		ImGui::PushID(_action.id.c_str());
+		ImGui::TableNextRow();
+
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(_action.id.c_str());
+		ImGui::TableNextColumn();
+		ImGui::TextDisabled("%s", _action.context.c_str());
+
+		ImGui::TableNextColumn();
+		const bool _waiting = capturing == _action.id;
+		const std::string _label = _waiting ? "Press the new key..." : (_action.chord.IsBound() ? _action.chord.ToString() : "(none)");
+		if (_waiting) ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::Get(EditorTheme::Custom::ConsoleWarning));
+		if (ImGui::Button(_label.c_str(), ImVec2(-FLT_MIN, 0.f)))
+			capturing = _waiting ? "" : _action.id;
+		EditorUI::Tooltip("Click, then press the new key (with Ctrl, Shift or Alt if you want). Esc cancels.");
+		if (_waiting) ImGui::PopStyleColor();
+
+		// A conflict is shown while the shortcut is in use.
+		for (const Action& _other : Actions())
+			if (Conflicts(_action, _other))
+				EditorUI::Status(NotifyType::Warning, "same key as %s", _other.id.c_str());
+
+		ImGui::TableNextColumn();
+		if (ImGui::SmallButton("Reset"))
+		{
+			_action.chord = _action.defaults;
+			_changed = true;
+		}
+		EditorUI::Tooltip("Back to the default key of this action.");
+		ImGui::SameLine();
+		if (ImGui::SmallButton("Clear"))
+		{
+			_action.chord = KeyChord();
+			_changed = true;
+		}
+		EditorUI::Tooltip("No key for this action.");
+		ImGui::PopID();
+	};
+
+	bool _any = false;
+	for (const char* _category : CATEGORIES)
+	{
+		std::vector<Action*> _shown;
+		for (Action& _action : Actions())
+			if (_action.category == _category && _matches(_action)) _shown.push_back(&_action);
+		if (_shown.empty()) continue;
+		_any = true;
+
+		ImGui::PushID(_category);
+		if (!_search.empty()) ImGui::SetNextItemOpen(true);
+		if (ImGui::CollapsingHeader((std::string(_category) + "  (" + std::to_string(_shown.size()) + ")###header").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			if (ImGui::SmallButton("Reset category"))
+			{
+				for (Action& _action : Actions())
+					if (_action.category == _category) _action.chord = _action.defaults;
+				_changed = true;
+				LOG_MSG(std::string("Shortcuts: ") + _category + " back to the default keys");
+			}
+			EditorUI::Tooltip("Every action of this category back to its default key (the search does not matter).");
+			if (ImGui::BeginTable("##shortcuts", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+			{
+				ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 2.f);
+				ImGui::TableSetupColumn("Area", ImGuiTableColumnFlags_WidthStretch, 1.f);
+				ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.5f);
+				ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 110.f);
+				ImGui::TableHeadersRow();
+				for (Action* _action : _shown) _row(*_action);
+				ImGui::EndTable();
+			}
+		}
+		ImGui::PopID();
+	}
+	if (!_any) ImGui::TextDisabled("No action matches");
+
+	// Given here, not in its row: the row may be hidden by the search or a closed category while the key is pressed.
+	if (_hasCaptured)
 		for (Action& _action : Actions())
 		{
-			ImGui::PushID(_action.id.c_str());
-			ImGui::TableNextRow();
+			if (_action.id != capturing) continue;
+			_action.chord = _captured;
+			capturing.clear();
+			_changed = true;
 
-			ImGui::TableNextColumn();
-			ImGui::TextUnformatted(_action.id.c_str());
-			ImGui::TableNextColumn();
-			ImGui::TextDisabled("%s", _action.context.c_str());
-
-			ImGui::TableNextColumn();
-			const bool _waiting = capturing == _action.id;
-			const std::string _label = _waiting ? "Press the new key..." : (_action.chord.IsBound() ? _action.chord.ToString() : "(none)");
-			if (_waiting) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.85f, 0.55f, 0.15f, 1.f));
-			if (ImGui::Button(_label.c_str(), ImVec2(-FLT_MIN, 0.f)))
-				capturing = _waiting ? "" : _action.id;
-			EditorUI::Tooltip("Click, then press the new key (with Ctrl, Shift or Alt if you want). Esc cancels.");
-			if (_waiting) ImGui::PopStyleColor();
-
-			// A conflict is shown while the shortcut is in use.
-			for (const Action& _other : Actions())
+			// Whoever had this key in the same area loses it.
+			for (Action& _other : Actions())
 				if (Conflicts(_action, _other))
-					EditorUI::Status(NotifyType::Warning, "same key as %s", _other.id.c_str());
-
-			ImGui::TableNextColumn();
-			const bool _reset = ImGui::SmallButton("Reset");
-			EditorUI::Tooltip("Back to the default key of this action.");
-			if (_reset)
-			{
-				_action.chord = _action.defaults;
-				_changed = true;
-			}
-			ImGui::SameLine();
-			if (ImGui::SmallButton("Clear"))
-			{
-				_action.chord = KeyChord();
-				_changed = true;
-			}
-
-			if (_waiting && _hasCaptured)
-			{
-				_action.chord = _captured;
-				capturing.clear();
-				_changed = true;
-
-				// Whoever had this key in the same area loses it.
-				for (Action& _other : Actions())
-					if (Conflicts(_action, _other))
-					{
-						LOG_WARNING("Shortcuts: " + _other.id + " lost " + _other.chord.ToString() + " (now used by " + _action.id + ")");
-						_other.chord = KeyChord();
-					}
-				LOG_MSG("Shortcuts: " + _action.id + " = " + _action.chord.ToString());
-			}
-			ImGui::PopID();
+				{
+					LOG_WARNING("Shortcuts: " + _other.id + " lost " + _other.chord.ToString() + " (now used by " + _action.id + ")");
+					_other.chord = KeyChord();
+				}
+			LOG_MSG("Shortcuts: " + _action.id + " = " + _action.chord.ToString());
+			break;
 		}
-		ImGui::EndTable();
-	}
 
 	ImGui::Spacing();
 	if (ImGui::Button("Reset all to defaults"))
@@ -331,6 +427,7 @@ void Shortcuts::DrawSettingsPage()
 		capturing.clear();
 		_changed = true;
 	}
+	EditorUI::Tooltip("Every action back to its default key.");
 
 	if (_changed && !Save())
 		LOG_ERROR("Shortcuts: cannot write " + FILE_PATH.generic_string());

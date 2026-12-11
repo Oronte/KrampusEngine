@@ -134,3 +134,17 @@ void Krampus::TextureManager::SetTextureRect(Shape* _shape, const IRect& _rect)
 	}
 	_shape->SetTextureRect(_rect);
 }
+
+bool Krampus::TextureManager::Reload(const std::filesystem::path& _file)
+{
+	// The keys are the paths ContentPath::Resolve gave (absolute or not): compare the files themselves.
+	std::error_code _error;
+	const auto _it = std::find_if(cache.begin(), cache.end(), [&](const auto& _entry) { return std::filesystem::equivalent(AssetPack::DiskPath(_entry.first), AssetPack::DiskPath(_file), _error); });
+	if (_it == cache.end()) return false;
+	sf::Texture _fresh;
+	if (!_fresh.loadFromFile(AssetPack::DiskPath(_it->first))) return false;
+	_fresh.setSmooth(_it->second->isSmooth());
+	_fresh.setRepeated(_it->second->isRepeated());
+	*_it->second = std::move(_fresh);
+	return true;
+}

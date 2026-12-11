@@ -133,6 +133,7 @@ void Engine::Update()
 Bool Engine::Tick()
 {
 	if (shouldClose) return false;
+	++Logger::currentFrame;	// the frame written in each log entry
 
 	{
 		PROFILE_SCOPE("Network");

@@ -244,7 +244,7 @@ namespace
 
 	std::vector<std::string> TextureFiles()
 	{
-		std::vector<std::string> _files = ContentPath::List("Textures", { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif" });
+		std::vector<std::string> _files = ContentPath::List("Textures", ContentPath::ExtensionsOf("Textures"));
 		std::erase_if(_files, [](const std::string& _file) { return _file.starts_with("_"); });	// the game's pictures only
 		return _files;
 	}

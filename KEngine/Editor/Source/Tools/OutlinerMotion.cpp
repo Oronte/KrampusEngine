@@ -119,8 +119,11 @@ void Outliner::UpdateScrolling(const float& _rowH)
 	// Moved by something else since the last frame (the scrollbar, a drag near the edge, a jump): that wins at once.
 	if (std::abs(ImGui::GetScrollY() - panel.scrollSet) > 1.f && panel.scrollSet >= 0.f) { panel.scrollTarget = -1.f; panel.scrollSet = -1.f; return; }
 	const float _y = ImGui::GetScrollY(), _goal = std::clamp(panel.scrollTarget, 0.f, ImGui::GetScrollMaxY());
-	float _next = _y + (_goal - _y) * (1.f - std::exp(-SCROLL_SHARPNESS * _io.DeltaTime));	// the same speed at any frame rate
-	if (std::abs(_goal - _next) < 0.5f) { _next = _goal; panel.scrollTarget = -1.f; }
+	// The same speed at any frame rate; at least a pixel a frame, or a high frame rate makes steps ImGui rounds away (never arrives).
+	float _step = (_goal - _y) * (1.f - std::exp(-SCROLL_SHARPNESS * _io.DeltaTime));
+	if (std::abs(_step) < 1.f) _step = std::copysign(std::min(1.f, std::abs(_goal - _y)), _goal - _y);
+	float _next = _y + _step;
+	if (std::abs(_goal - _next) < 1.f) { _next = _goal; panel.scrollTarget = -1.f; }
 	ImGui::SetScrollY(_next);
 	panel.scrollSet = panel.scrollTarget < 0.f ? -1.f : _next;
 }

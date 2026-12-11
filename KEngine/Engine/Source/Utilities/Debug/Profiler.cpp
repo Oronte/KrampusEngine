@@ -1,4 +1,5 @@
 #include "Profiler.h"
+#include "Logger.h"
 #include <algorithm>
 #include <chrono>
 
@@ -17,6 +18,8 @@ namespace
 	std::vector<Profiler::Section>				g_sections;
 	std::vector<Open>							g_open;		// the scopes running now, inner last
 	std::array<float, Profiler::HISTORY>		g_frames	{ };
+
+	std::array<uint64_t, Profiler::HISTORY>		g_frameIds	{ };
 	int											g_last		= 0;
 	Clock::time_point							g_frameStart = Clock::now();
 	bool										g_clear		= false;	// Clear() asked: done between two frames
@@ -78,6 +81,7 @@ void Profiler::EndFrame()
 	{
 		g_last = (g_last + 1) % HISTORY;
 		g_frames[g_last] = _frame;
+		g_frameIds[g_last] = Logger::currentFrame;	// Engine::Tick counts it up at its start: the logs of this frame carry it
 	}
 	for (Section& _section : g_sections)
 	{
@@ -99,6 +103,11 @@ const std::vector<Profiler::Section>& Profiler::GetSections()
 const std::array<float, Profiler::HISTORY>& Profiler::GetFrameTimes()
 {
 	return g_frames;
+}
+
+const std::array<uint64_t, Profiler::HISTORY>& Profiler::GetFrameIds()
+{
+	return g_frameIds;
 }
 
 int Profiler::GetLastFrame()

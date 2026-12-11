@@ -248,7 +248,7 @@ namespace Krampus::ContentInternal
 	}
 
 	// Copies files and folders dropped from the Explorer into _folder (the originals stay where they are). Returns the copies.
-	std::vector<std::filesystem::path> ImportDropped(const std::vector<std::filesystem::path>& _paths, const std::filesystem::path& _folder)
+	std::vector<std::filesystem::path> ImportDropped(const std::vector<std::filesystem::path>& _paths, const std::filesystem::path& _folder, const ImportConflict& _conflict)
 	{
 		std::vector<std::filesystem::path> _imported;
 		bool _scripts = false;
@@ -278,7 +278,19 @@ namespace Krampus::ContentInternal
 				}
 			}
 
-			const std::filesystem::path _copy = FreeNameIn(_folder, _source.filename());
+			std::filesystem::path _copy = _folder / _source.filename();
+			if (std::filesystem::exists(_copy, _error))
+			{
+				if (_conflict == ImportConflict::Skip) continue;
+				if (_conflict == ImportConflict::KeepBoth) _copy = FreeNameIn(_folder, _source.filename());
+				else if (std::filesystem::equivalent(_source, _copy, _error)) continue;	// dropped onto itself
+				else if (!MoveToRecycleBin({ _copy }))	// Replace: the old one is kept in the Recycle Bin (and by the history)
+				{
+					LOG_WARNING("Content: cannot replace " + PrintablePath(_copy) + " (file in use?)");
+					continue;
+				}
+			}
+			_error.clear();
 			if (_isFolder) std::filesystem::copy(_source, _copy, std::filesystem::copy_options::recursive, _error);
 			else std::filesystem::copy_file(_source, _copy, _error);
 			if (_error)

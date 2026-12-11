@@ -7,5 +7,5 @@ namespace Krampus::SettingsPages
 {
 	constexpr const char* PROJECT[] = { "Project", "Display", "Physics", "Time", "Audio", "Input", "Network", "Gameplay Tags", "Logging",
 		"Startup and Packaging", "Current Scene", "Plugins" };
-	constexpr const char* EDITOR[] = { "General", "Viewport", "World Outliner", "Shortcuts", "Colors" };
+	constexpr const char* EDITOR[] = { "General", "Viewport", "World Outliner", "Inspector", "Console", "Shortcuts", "Colors" };
 }

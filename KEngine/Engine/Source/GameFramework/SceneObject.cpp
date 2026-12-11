@@ -87,7 +87,7 @@ void Krampus::SceneObject<Self, ComponentType>::Construct()
 	// The components created in the constructor were waiting for this (CreateComponent): each one is constructed once.
 	if (constructed) return;
 	constructed = true;
-	ForEachComponent([](ComponentType* _component) { _component->Construct(); });
+	ForEachComponent([](ComponentType* _component) { _component->Construct(); ClassDefaults::Note(*_component, false); });	// made by the owner: maybe its values
 }
 
 template <typename Self, typename ComponentType>
