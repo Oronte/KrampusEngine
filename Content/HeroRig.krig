@@ -1,0 +1,8 @@
+version = 1
+skeleton = Hero
+control = Head_Ctrl | 0 |  | 0.3709199 -94.88131 -90 1 1 0 | -59.68961 132.113 0 1 1 0 | 0 0 1 0 | 0 0 | 0 12 F0B030FF | 1 0 | 
+node = 1 | Forward Solve | 0 0 | 
+node = 2 | One Bone IK | 425 55 | Bone=bone:Body
+node = 3 | Get Position | 62 200 | Element=control:Head_Ctrl
+link = 1 | Then | 2 | In
+link = 3 | Position | 2 | Target

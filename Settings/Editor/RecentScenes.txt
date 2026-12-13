@@ -1,3 +1,4 @@
+Content/Scenes/HeroTest.ka7
 Content/Scenes/PlayerTest.ka7
 Content/Scenes/MainMenu.ka7
 C:/Users/SOLE2812/Documents/Oronte Soler/KrampusEngine/Content/Scenes/MainMenu.ka7

@@ -1,0 +1,17 @@
+# Krampus skeletal animation
+version = 1
+skeleton = Hero
+duration = 1
+fps = 30
+track = 4 | 2
+pre = Constant
+post = Constant
+key = 0, 160, Cubic, Auto, 0, 0
+key = 0.5, 207.57092, Cubic, Auto, 0, 0
+key = 1, 160, Cubic, Auto, 0, 0
+track = 2 | 2
+pre = Constant
+post = Constant
+key = 0, -94, Cubic, Auto, 0, 0
+key = 0.5, -84, Cubic, Auto, 0, 0
+key = 1, -94, Cubic, Auto, 0, 0

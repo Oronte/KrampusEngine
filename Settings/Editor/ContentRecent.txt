@@ -1,0 +1,4 @@
+Content/Hero.kskel
+Content/HeroRig.krig
+Content/Curves/TestCurveFloat.kcurve
+Content/Hero_Walk.kskanim

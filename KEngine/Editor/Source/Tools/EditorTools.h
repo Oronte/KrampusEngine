@@ -13,6 +13,20 @@ namespace Krampus
 	void SaveAnimationEditorChanges();
 	void DrawAnimationEditor(EditorContext& _context);
 
+	/// <summary>Opens a skeleton (.kskel, name without extension) in its Skeletal Editor window (Setup), or brings it to the front.</summary>
+	void OpenSkeletalEditor(const std::string& _skeleton);
+	/// <summary>Opens a skeletal animation (.kskanim) in its skeleton's Skeletal Editor window (Animate).</summary>
+	void OpenSkeletalAnimation(const std::string& _animation);
+	/// <summary>Saves the skeletons and animations that have changes.</summary>
+	void SaveSkeletalEditorChanges();
+	void DrawSkeletalEditor(EditorContext& _context);
+
+	/// <summary>Opens a Control Rig (.krig, name without extension) in its own window, or brings it to the front.</summary>
+	void OpenControlRigEditor(const std::string& _rig);
+	/// <summary>Saves the rigs that have changes.</summary>
+	void SaveControlRigEditorChanges();
+	void DrawControlRigEditor(EditorContext& _context);
+
 	/// <summary>Opens the Shader Editor, on the shader _name (Content/Shaders, without extension) when it is given.</summary>
 	void OpenShaderEditor(const std::string& _name = "");
 	void DrawShaderEditor(EditorContext& _context);

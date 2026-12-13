@@ -187,5 +187,72 @@ namespace Krampus::EngineClassHelpers
 			[](InputComponent& _c, const int& _v) { _c.playerIndex = _v; _c.ApplyBindings(); }, 0.f, 3.f).Tooltip("The local player whose actions this component listens to and gets the contexts (0 in a solo game).");
 	}
 
+	{
+		using C = SkeletalComponent;
+		ClassInfo& _info = Describe("SkeletalComponent", "Component");
+		_info.componentFactory = [](Actor* _owner) -> Component* { return _owner->AddComponent<C>(); };
+		_info.AddAccessor<C, std::string>("skeleton",
+			[](C& _c) { return _c.skeleton; },
+			[](C& _c, const std::string& _v) { if (_v != _c.skeleton) _c.SetSkeleton(_v); }).Tooltip("A skeleton file (.kskel): bones, slots, skins and sockets, shared by every character that uses it.").Type(PropertyType::Asset, { SkeletonAsset::EXTENSION, "(none)" });
+		_info.AddAccessor<C, std::string>("skins",
+			[](C& _c) { return _c.skins; },
+			[](C& _c, const std::string& _v) { if (_v != _c.skins) _c.SetSkins(_v); }).Tooltip("Skins worn, comma separated (\"Knight, Helmet\"): an attachment is taken from the last one that has it, then from the skin \"default\".");
+		_info.AddAccessor<C, std::string>("animation", [](C& _c) { return _c.animation; }, [](C& _c, const std::string& _v) { _c.animation = _v; })
+			.Tooltip("A skeletal animation (.kskanim) played when the game starts (if playOnStart).").Type(PropertyType::Asset, { SkeletalAnimation::EXTENSION, "(none)" });
+		_info.AddAccessor<C, std::string>("controlRig", [](C& _c) { return _c.controlRig; }, [](C& _c, const std::string& _v) { if (_v != _c.controlRig) _c.SetControlRig(_v); })
+			.Tooltip("A Control Rig (.krig) made for this skeleton: solved after the animation, before the skeleton's IK.").Type(PropertyType::Asset, { ControlRigAsset::EXTENSION, "(none)" });
+		_info.AddProperty<C, bool>("playOnStart", &C::playOnStart).Tooltip("Plays the animation above when the game starts.");
+		_info.AddAccessor<C, int>("playMode",
+			[](C& _c) { return static_cast<int>(_c.playMode); },
+			[](C& _c, const int& _v) { _c.playMode = static_cast<PlayMode>(std::clamp(_v, 0, 2)); }, 0.f, 2.f).Tooltip("At the end of the animation: stop (Once), start again (Loop) or turn back (PingPong).").Type(PropertyType::Enum, { "Once", "Loop", "PingPong" });
+		_info.AddAccessor<C, float>("playbackSpeed", [](C& _c) { return _c.playbackSpeed; }, [](C& _c, const float& _v) { _c.SetPlaybackSpeed(_v); }, -10.f, 10.f)
+			.Tooltip("Time scale of the animation: 1 normal, 0.5 half speed, negative backward.");
+		AddDrawableProperties<C>(_info);
+		_info.SetPropertyTooltip("useDebug", "Draws the bones (their color), the links to their parent (grey) and the sockets (yellow), in the editor too.");
+		_info.AddFunction<C, std::string>("SetSkins", [](C& _c, const std::string& _v) { _c.SetSkins(_v); });
+		_info.AddFunction<C, std::string>("PlayAnimation", [](C& _c, const std::string& _v) { _c.PlayAnimation(_v, 0.f, _c.playMode); });
+		_info.AddFunction<C>("StopAnimation", [](C& _c) { _c.StopAnimation(); });
+		// "control=value" (Grip=0.5) and "control=x y" (a position in the level): one argument only for the event lists.
+		_info.AddFunction<C, std::string>("SetControl", [](C& _c, const std::string& _text)
+		{
+			const size_t _equal = _text.find('=');
+			if (_equal == std::string::npos) { LOG_WARNING("SetControl: write control=value, e.g. Grip=0.5"); return; }
+			_c.SetControlValue(_text.substr(0, _equal), std::strtof(_text.c_str() + _equal + 1, nullptr));
+		});
+		_info.AddFunction<C, std::string>("SetControlPosition", [](C& _c, const std::string& _text)
+		{
+			const size_t _equal = _text.find('=');
+			float _x = 0.f, _y = 0.f;
+			if (_equal == std::string::npos || std::sscanf(_text.c_str() + _equal + 1, "%f %f", &_x, &_y) != 2) { LOG_WARNING("SetControlPosition: write control=x y, e.g. Hand=120 40"); return; }
+			_c.SetControlPosition(_text.substr(0, _equal), FVector2(_x, _y));
+		});
+		// "ik=mix" (ArmIK=0.5): FK/IK blend of a constraint for this character; one argument only for the event lists.
+		_info.AddFunction<C, std::string>("SetIkMix", [](C& _c, const std::string& _text)
+		{
+			const size_t _equal = _text.find('=');
+			if (_equal == std::string::npos) { LOG_WARNING("SetIkMix: write ik=mix, e.g. ArmIK=0.5"); return; }
+			_c.SetIkMix(_text.substr(0, _equal), std::strtof(_text.c_str() + _equal + 1, nullptr));
+		});
+		_info.AddFunction<C>("PauseAnimation", [](C& _c) { _c.PauseAnimation(); });
+		_info.AddFunction<C>("ResumeAnimation", [](C& _c) { _c.ResumeAnimation(); });
+		// "slot=attachment" (one argument only for the event lists); "slot=" hides the slot.
+		_info.AddFunction<C, std::string>("SetAttachment", [](C& _c, const std::string& _text)
+		{
+			const size_t _equal = _text.find('=');
+			if (_equal == std::string::npos) { LOG_WARNING("SetAttachment: write slot=attachment, e.g. Weapon=Sword"); return; }
+			_c.SetAttachment(_text.substr(0, _equal), _text.substr(_equal + 1));
+		});
+	}
+
+	{
+		using C = SocketAttachmentComponent;
+		ClassInfo& _info = Describe("SocketAttachmentComponent", "Component");
+		_info.componentFactory = [](Actor* _owner) -> Component* { return _owner->AddComponent<C>(); };
+		_info.AddProperty<C, Actor*>("character", &C::character).Tooltip("The actor with the SkeletalComponent this actor is held by.");
+		_info.AddProperty<C, std::string>("socket", &C::socket).Tooltip("Name of one of the character skeleton's sockets.");
+		_info.AddProperty<C, bool>("followScale", &C::followScale).Tooltip("Also takes the socket's scale (a mirrored character mirrors this actor).");
+		_info.AddFunction<C>("Detach", [](C& _c) { _c.Detach(); });
+	}
+
 	}
 }

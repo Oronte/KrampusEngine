@@ -10,6 +10,7 @@
 #include "Actors/Actor.h"
 #include "Components/SpriteComponent.h"
 #include "Graphics/Resources/AnimationAsset.h"
+#include "Skeletal/SkeletalAnimation.h"
 #include <imgui.h>
 
 using namespace Krampus;
@@ -111,7 +112,7 @@ Actor* Krampus::SpawnFromAsset(EditorContext& _context, const std::filesystem::p
 		return nullptr;
 	}
 	const bool _sprite = _folder == "Textures" || _folder == "Shapes" || _folder == "Animations";
-	if (!_sprite && _folder != "Audio" && _folder != "Particles")
+	if (!_sprite && _folder != "Audio" && _folder != "Particles" && _folder != "Skeletons")
 	{
 		LOG_WARNING("Content drop: a " + std::string(_kind ? _kind->label : "file") + " makes no actor (" + _file.generic_string() + "); drop it on a property in the Inspector");
 		return nullptr;
@@ -155,6 +156,23 @@ Actor* Krampus::SpawnFromAsset(EditorContext& _context, const std::filesystem::p
 			const std::string _clips = _graph ? (AnimationGraphAsset::Load(_name, _graphFile) ? _graphFile.animation : std::string()) : _name;
 			if (AnimationAsset _asset; AnimationAsset::Load(_clips, _asset) && !_asset.clips.empty())
 				_component->SetSize(_asset.clips.front().frameSize);
+		}
+	}
+	else if (_folder == "Skeletons")
+	{
+		// A skeleton, or an animation (its skeleton, playing it).
+		ClassInfo* _skeletalClass = ClassRegistry::Find("SkeletalComponent");
+		if (Component* _skeletal = AddComponent(*_actor, "SkeletalComponent"); _skeletal && _skeletalClass)
+		{
+			std::string _skeleton = _name;
+			if (_file.extension() == SkeletalAnimation::EXTENSION)
+			{
+				SkeletalAnimation _animation;
+				_skeleton = SkeletalAnimation::Load(_name, _animation) ? _animation.skeleton : std::string();
+				if (_skeleton.empty()) LOG_WARNING("Content drop: " + _file.generic_string() + " names no skeleton; pick one in the Inspector");
+				SetProperty(*_skeletalClass, _skeletal, "animation", PropertyValue(_name));
+			}
+			SetProperty(*_skeletalClass, _skeletal, "skeleton", PropertyValue(_skeleton));
 		}
 	}
 	else if (_folder == "Particles")

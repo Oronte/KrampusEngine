@@ -27,6 +27,7 @@ namespace
 		{ ".kanim", "Animations", false, "Animation" }, { ".kanimgraph", "Animations", false, "Animation Graph" },
 		{ ".kparticles", "Particles", false, "Particle System" }, { ".kmaterial", "Materials", false, "Material" },
 		{ ".kdata", "Data", false, "Data Asset" },
+		{ ".kskel", "Skeletons", false, "Skeleton" }, { ".kskanim", "Skeletons", false, "Skeletal Animation" }, { ".krig", "Skeletons", false, "Control Rig" },
 	};
 
 	bool IsEngineOrPlugin(const std::string& _file)

@@ -18,6 +18,8 @@
 #include "Components/ForceFieldComponent.h"
 #include "Components/RadialImpulseComponent.h"
 #include "Components/SoftBodyComponent.h"
+#include "Components/SkeletalComponent.h"
+#include "Components/SocketAttachmentComponent.h"
 #include "Components/ProjectileMovementComponent.h"
 #include "Components/PlayerMovementComponent.h"
 #include "Components/VehicleMovementComponent.h"

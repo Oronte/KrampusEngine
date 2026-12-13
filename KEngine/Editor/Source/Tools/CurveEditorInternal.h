@@ -2,6 +2,7 @@
 #include "EditorContext.h"
 #include "Curves/RichCurve.h"
 #include <imgui.h>
+#include <functional>
 
 // Shared by CurveEditor.cpp (window, list, toolbar), CurveEditorPanels.cpp (details, previews) and CurveEditorGraph.cpp (the graph).
 // A curve has 1 channel (Float), 2 (Vector: X Y) or 4 (LinearColor: R G B A). The keys of one channel are edited at a time:
@@ -54,9 +55,31 @@ namespace Krampus::CurveEditor
 		char						newName[64]		= "";
 		CurveType					newType			= CurveType::Float;
 		char						renameTo[64]	= "";
+
+		// Set by an editor that embeds the graph (DrawWidget): PushUndo calls it instead of keeping its own steps.
+		std::function<void()>		onPushUndo;
 	};
 
+	/// <returns>The state the functions work on: the Curve Editor window's, or the one a Scope gave.</returns>
 	State& Get();
+
+	/// <summary>While it lives, every function of CurveEditor works on _state (an editor that embeds the curve widget).</summary>
+	class Scope
+	{
+	public:
+		explicit Scope(State& _state);
+		~Scope();
+		Scope(const Scope&) = delete;
+		Scope& operator=(const Scope&) = delete;
+	private:
+		State* previous;
+	};
+
+	/// <summary>The key tools of the toolbar: Frame, Snap, the 5 modes, Flatten, Straighten, (Presets), Extrapolation, All tangents.</summary>
+	void DrawKeyTools(bool _presets);
+
+	/// <summary>The shortcuts of the keys (copy, paste, delete, frame, select all, modes): call while the graph's window has the focus.</summary>
+	void HandleKeyShortcuts();
 
 	/// <returns>The whole curve, with the current channel as edited.</returns>
 	CurveAsset Snapshot();

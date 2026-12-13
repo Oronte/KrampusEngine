@@ -86,6 +86,7 @@ namespace
 		case PropertyType::ActorRef:
 		case PropertyType::ComponentRef:
 		case PropertyType::Array:
+		case PropertyType::Asset:
 		case PropertyType::Sound:	return PropertyValue(_text);
 		case PropertyType::Vector2:
 		{

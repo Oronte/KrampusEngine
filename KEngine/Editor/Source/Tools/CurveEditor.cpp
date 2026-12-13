@@ -294,34 +294,52 @@ namespace
 		ImGui::SameLine();
 		ImGui::TextDisabled("|");
 		ImGui::SameLine();
-		if (ImGui::Button("Frame")) Frame();
-		EditorUI::Tooltip(WithShortcut("Fits the selected keys (or the whole curve) in the graph", "Focus Selection").c_str());
-		ImGui::SameLine();
-		ImGui::Checkbox("Snap", &_state.snap);
-		EditorUI::Tooltip("Keys, new keys and the time cursor snap to the thin lines of the grid (zoom in for finer steps).");
+		DrawKeyTools(true);
+	}
 
-		// The modes of the selected keys: the one they share is lit.
-		ImGui::SameLine();
-		ImGui::TextDisabled("|");
-		const KeyMode _shared = SelectedMode();
-		ImGui::BeginDisabled(SelectedCount() == 0);
-		for (int _i = 0; _i < static_cast<int>(KeyMode::Count); ++_i)
-		{
-			ImGui::SameLine();
-			const bool _lit = static_cast<int>(_shared) == _i;
-			if (_lit) ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::Get(EditorTheme::Custom::Selection));
-			if (ImGui::Button(MODE_NAMES[_i])) SetMode(static_cast<KeyMode>(_i));
-			if (_lit) ImGui::PopStyleColor();
-			EditorUI::Tooltip(WithShortcut(MODE_HELP[_i], MODE_SHORTCUTS[_i]).c_str());
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("Flatten")) FlattenTangents();
-		EditorUI::Tooltip("Makes the tangents of the selected keys flat (slope 0).");
-		ImGui::SameLine();
-		if (ImGui::Button("Straighten")) StraightenTangents();
-		EditorUI::Tooltip("Gives both sides of the selected keys the same slope (their average): no more corner.");
-		ImGui::EndDisabled();
+	void HandleShortcuts()
+	{
+		State& _state = Get();
+		if (Shortcuts::Pressed("Save Scene") && _state.dirty) Save();
+		if (Shortcuts::Pressed("Undo")) Undo();
+		if (Shortcuts::Pressed("Redo") || Shortcuts::Pressed("Redo (second key)")) Redo();
+		HandleKeyShortcuts();
+	}
+}
 
+void CurveEditor::DrawKeyTools(const bool _presets)
+{
+	State& _state = Get();
+	if (ImGui::Button("Frame")) Frame();
+	EditorUI::Tooltip(WithShortcut("Fits the selected keys (or the whole curve) in the graph", "Focus Selection").c_str());
+	ImGui::SameLine();
+	ImGui::Checkbox("Snap", &_state.snap);
+	EditorUI::Tooltip("Keys, new keys and the time cursor snap to the thin lines of the grid (zoom in for finer steps).");
+
+	// The modes of the selected keys: the one they share is lit.
+	ImGui::SameLine();
+	ImGui::TextDisabled("|");
+	const KeyMode _shared = SelectedMode();
+	ImGui::BeginDisabled(SelectedCount() == 0);
+	for (int _i = 0; _i < static_cast<int>(KeyMode::Count); ++_i)
+	{
+		ImGui::SameLine();
+		const bool _lit = static_cast<int>(_shared) == _i;
+		if (_lit) ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::Get(EditorTheme::Custom::Selection));
+		if (ImGui::Button(MODE_NAMES[_i])) SetMode(static_cast<KeyMode>(_i));
+		if (_lit) ImGui::PopStyleColor();
+		EditorUI::Tooltip(WithShortcut(MODE_HELP[_i], MODE_SHORTCUTS[_i]).c_str());
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Flatten")) FlattenTangents();
+	EditorUI::Tooltip("Makes the tangents of the selected keys flat (slope 0).");
+	ImGui::SameLine();
+	if (ImGui::Button("Straighten")) StraightenTangents();
+	EditorUI::Tooltip("Gives both sides of the selected keys the same slope (their average): no more corner.");
+	ImGui::EndDisabled();
+
+	if (_presets)
+	{
 		ImGui::SameLine();
 		ImGui::TextDisabled("|");
 		ImGui::SameLine();
@@ -339,28 +357,25 @@ namespace
 			ImGui::EndCombo();
 		}
 		EditorUI::Tooltip("Replaces the keys of the channel being edited with ready-made ones (Undo brings them back).");
-		ImGui::SameLine();
-		ImGui::Checkbox("Extrapolation", &_state.showExtrapolation);
-		EditorUI::Tooltip("Shows the curve before its first key and after its last one (fainter), as the game reads it.");
-		ImGui::SameLine();
-		ImGui::Checkbox("All tangents", &_state.showAllTangents);
-		EditorUI::Tooltip("Shows the tangent handles of every key, not only of the selected ones.");
 	}
+	ImGui::SameLine();
+	ImGui::Checkbox("Extrapolation", &_state.showExtrapolation);
+	EditorUI::Tooltip("Shows the curve before its first key and after its last one (fainter), as the game reads it.");
+	ImGui::SameLine();
+	ImGui::Checkbox("All tangents", &_state.showAllTangents);
+	EditorUI::Tooltip("Shows the tangent handles of every key, not only of the selected ones.");
+}
 
-	void HandleShortcuts()
-	{
-		State& _state = Get();
-		if (Shortcuts::Pressed("Save Scene") && _state.dirty) Save();
-		if (Shortcuts::Pressed("Undo")) Undo();
-		if (Shortcuts::Pressed("Redo") || Shortcuts::Pressed("Redo (second key)")) Redo();
-		if (Shortcuts::Pressed("Copy")) CopySelected();
-		if (Shortcuts::Pressed("Paste")) PasteAt(_state.graphHovered ? _state.mouseTime : _state.scrubTime);
-		if (Shortcuts::Pressed("Delete Selection")) DeleteSelected();
-		if (Shortcuts::Pressed("Focus Selection")) Frame();
-		if (Shortcuts::Pressed("Curve: Select All")) SelectAll();
-		for (int _i = 0; _i < static_cast<int>(KeyMode::Count); ++_i)
-			if (Shortcuts::Pressed(MODE_SHORTCUTS[_i])) SetMode(static_cast<KeyMode>(_i));
-	}
+void CurveEditor::HandleKeyShortcuts()
+{
+	State& _state = Get();
+	if (Shortcuts::Pressed("Copy")) CopySelected();
+	if (Shortcuts::Pressed("Paste")) PasteAt(_state.graphHovered ? _state.mouseTime : _state.scrubTime);
+	if (Shortcuts::Pressed("Delete Selection")) DeleteSelected();
+	if (Shortcuts::Pressed("Focus Selection")) Frame();
+	if (Shortcuts::Pressed("Curve: Select All")) SelectAll();
+	for (int _i = 0; _i < static_cast<int>(KeyMode::Count); ++_i)
+		if (Shortcuts::Pressed(MODE_SHORTCUTS[_i])) SetMode(static_cast<KeyMode>(_i));
 }
 
 namespace Krampus

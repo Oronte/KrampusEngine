@@ -6,112 +6,123 @@ using namespace Krampus;
 
 namespace
 {
-	CurveEditor::State state;
+	CurveEditor::State windowState;							// the Curve Editor window's
+	CurveEditor::State* active = &windowState;				// the one the functions below work on (CurveEditor::Scope)
+	CurveEditor::State& Cur() { return *active; }
 
 	void FitSelection()
 	{
-		state.selected.resize(state.edit.keys.size(), 0);
+		Cur().selected.resize(Cur().edit.keys.size(), 0);
 	}
 }
+
+CurveEditor::Scope::Scope(State& _state) : previous(active) { active = &_state; }
+CurveEditor::Scope::~Scope() { active = previous; }
 
 CurveEditor::State& CurveEditor::Get()
 {
 	FitSelection();
-	return state;
+	return Cur();
 }
 
 CurveAsset CurveEditor::Snapshot()
 {
-	CurveAsset _asset = state.asset;
-	if (state.channel < static_cast<int>(_asset.channels.size())) _asset.channels[state.channel] = state.edit;
+	CurveAsset _asset = Cur().asset;
+	if (Cur().channel < static_cast<int>(_asset.channels.size())) _asset.channels[Cur().channel] = Cur().edit;
 	return _asset;
 }
 
 void CurveEditor::Restore(const CurveAsset& _asset)
 {
-	state.asset = _asset;
-	state.channel = std::clamp(state.channel, 0, static_cast<int>(_asset.channels.size()) - 1);
-	state.edit = _asset.channels[state.channel];
-	state.hidden.resize(_asset.channels.size(), 0);
+	Cur().asset = _asset;
+	Cur().channel = std::clamp(Cur().channel, 0, static_cast<int>(_asset.channels.size()) - 1);
+	Cur().edit = _asset.channels[Cur().channel];
+	Cur().hidden.resize(_asset.channels.size(), 0);
 	ClearSelection();
 }
 
 void CurveEditor::SetChannel(const int _channel)
 {
-	if (_channel == state.channel || _channel < 0 || _channel >= static_cast<int>(state.asset.channels.size())) return;
-	state.asset.channels[state.channel] = state.edit;
-	state.channel = _channel;
-	state.edit = state.asset.channels[_channel];
-	state.hidden[_channel] = 0;
+	if (_channel == Cur().channel || _channel < 0 || _channel >= static_cast<int>(Cur().asset.channels.size())) return;
+	Cur().asset.channels[Cur().channel] = Cur().edit;
+	Cur().channel = _channel;
+	Cur().edit = Cur().asset.channels[_channel];
+	Cur().hidden[_channel] = 0;
 	ClearSelection();
 }
 
 const RichCurve& CurveEditor::Channel(const int _channel)
 {
-	return _channel == state.channel ? state.edit : state.asset.channels[_channel];
+	return _channel == Cur().channel ? Cur().edit : Cur().asset.channels[_channel];
 }
 
 bool CurveEditor::IsVisible(const int _channel)
 {
-	return _channel == state.channel || _channel >= static_cast<int>(state.hidden.size()) || !state.hidden[_channel];
+	return _channel == Cur().channel || _channel >= static_cast<int>(Cur().hidden.size()) || !Cur().hidden[_channel];
 }
 
 void CurveEditor::PushUndo()
 {
-	state.undo.push_back(Snapshot());
-	if (state.undo.size() > 200) state.undo.erase(state.undo.begin());
-	state.redo.clear();
-	state.dirty = true;
+	if (Cur().onPushUndo)		// a widget inside another editor: that editor keeps the undo steps
+	{
+		Cur().onPushUndo();
+		Cur().dirty = true;
+		return;
+	}
+	Cur().undo.push_back(Snapshot());
+	if (Cur().undo.size() > 200) Cur().undo.erase(Cur().undo.begin());
+	Cur().redo.clear();
+	Cur().dirty = true;
 }
 
 bool CurveEditor::IsSelected(const int _index)
 {
-	return _index >= 0 && _index < static_cast<int>(state.selected.size()) && state.selected[_index];
+	return _index >= 0 && _index < static_cast<int>(Cur().selected.size()) && Cur().selected[_index];
 }
 
 int CurveEditor::SelectedCount()
 {
 	FitSelection();
-	return static_cast<int>(std::count(state.selected.begin(), state.selected.end(), 1));
+	return static_cast<int>(std::count(Cur().selected.begin(), Cur().selected.end(), 1));
 }
 
 void CurveEditor::SelectOnly(const int _index)
 {
-	state.selected.assign(state.edit.keys.size(), 0);
-	if (_index >= 0 && _index < static_cast<int>(state.selected.size())) state.selected[_index] = 1;
+	Cur().selected.assign(Cur().edit.keys.size(), 0);
+	if (_index >= 0 && _index < static_cast<int>(Cur().selected.size())) Cur().selected[_index] = 1;
 }
 
 void CurveEditor::ClearSelection()
 {
-	state.selected.assign(state.edit.keys.size(), 0);
+	Cur().selected.assign(Cur().edit.keys.size(), 0);
 }
 
 void CurveEditor::SelectAll()
 {
-	state.selected.assign(state.edit.keys.size(), 1);
+	Cur().selected.assign(Cur().edit.keys.size(), 1);
 }
 
 void CurveEditor::SortKeepSelection()
 {
 	FitSelection();
 	std::vector<std::pair<CurveKey, char>> _pairs;
-	for (size_t _i = 0; _i < state.edit.keys.size(); ++_i) _pairs.emplace_back(state.edit.keys[_i], state.selected[_i]);
+	for (size_t _i = 0; _i < Cur().edit.keys.size(); ++_i) _pairs.emplace_back(Cur().edit.keys[_i], Cur().selected[_i]);
 	std::stable_sort(_pairs.begin(), _pairs.end(), [](const auto& _a, const auto& _b) { return _a.first.time < _b.first.time; });
 	for (size_t _i = 0; _i < _pairs.size(); ++_i)
 	{
-		state.edit.keys[_i] = _pairs[_i].first;
-		state.selected[_i] = _pairs[_i].second;
+		Cur().edit.keys[_i] = _pairs[_i].first;
+		Cur().selected[_i] = _pairs[_i].second;
 	}
-	state.edit.AutoSetTangents();
+	Cur().edit.AutoSetTangents();
 }
 
 int CurveEditor::AddKey(const float _time, const float _value)
 {
 	// The new key continues the interpolation of the key before it (steps stay steps).
 	CurveInterp _interp = CurveInterp::Cubic;
-	for (const CurveKey& _key : state.edit.keys)
+	for (const CurveKey& _key : Cur().edit.keys)
 		if (_key.time <= _time) _interp = _key.interp;
-	const int _index = state.edit.AddKey(_time, _value, _interp);
+	const int _index = Cur().edit.AddKey(_time, _value, _interp);
 	SelectOnly(_index);
 	return _index;
 }
@@ -135,20 +146,20 @@ void CurveEditor::SetColorAt(const float _time, const float _rgba[4])
 			if (_key.time <= _time) _interp = _key.interp;
 		_channel.AddKey(_time, _rgba[_c], _interp);
 	}
-	const std::vector<char> _selected = state.selected;
+	const std::vector<char> _selected = Cur().selected;
 	Restore(_asset);
-	if (_selected.size() == state.selected.size()) state.selected = _selected;	// no key added in this channel: the selection stays
-	state.dirty = true;
+	if (_selected.size() == Cur().selected.size()) Cur().selected = _selected;	// no key added in this channel: the selection stays
+	Cur().dirty = true;
 }
 
 void CurveEditor::SetMode(const KeyMode _mode)
 {
 	if (SelectedCount() == 0) return;
 	PushUndo();
-	for (size_t _i = 0; _i < state.edit.keys.size(); ++_i)
+	for (size_t _i = 0; _i < Cur().edit.keys.size(); ++_i)
 	{
-		if (!state.selected[_i]) continue;
-		CurveKey& _key = state.edit.keys[_i];
+		if (!Cur().selected[_i]) continue;
+		CurveKey& _key = Cur().edit.keys[_i];
 		switch (_mode)
 		{
 		case KeyMode::Auto:		_key.interp = CurveInterp::Cubic; _key.tangentMode = CurveTangentMode::Auto; break;
@@ -159,17 +170,17 @@ void CurveEditor::SetMode(const KeyMode _mode)
 		default: break;
 		}
 	}
-	state.edit.AutoSetTangents();
+	Cur().edit.AutoSetTangents();
 }
 
 void CurveEditor::FlattenTangents()
 {
 	if (SelectedCount() == 0) return;
 	PushUndo();
-	for (size_t _i = 0; _i < state.edit.keys.size(); ++_i)
+	for (size_t _i = 0; _i < Cur().edit.keys.size(); ++_i)
 	{
-		if (!state.selected[_i]) continue;
-		CurveKey& _key = state.edit.keys[_i];
+		if (!Cur().selected[_i]) continue;
+		CurveKey& _key = Cur().edit.keys[_i];
 		if (_key.tangentMode == CurveTangentMode::Auto) _key.tangentMode = CurveTangentMode::User;
 		_key.arriveTangent = _key.leaveTangent = 0.f;
 	}
@@ -179,10 +190,10 @@ void CurveEditor::StraightenTangents()
 {
 	if (SelectedCount() == 0) return;
 	PushUndo();
-	for (size_t _i = 0; _i < state.edit.keys.size(); ++_i)
+	for (size_t _i = 0; _i < Cur().edit.keys.size(); ++_i)
 	{
-		if (!state.selected[_i]) continue;
-		CurveKey& _key = state.edit.keys[_i];
+		if (!Cur().selected[_i]) continue;
+		CurveKey& _key = Cur().edit.keys[_i];
 		if (_key.tangentMode == CurveTangentMode::Break) _key.tangentMode = CurveTangentMode::User;
 		_key.arriveTangent = _key.leaveTangent = (_key.arriveTangent + _key.leaveTangent) * 0.5f;
 	}
@@ -193,18 +204,18 @@ void CurveEditor::DeleteSelected()
 	if (SelectedCount() == 0) return;
 	PushUndo();
 	std::vector<CurveKey> _kept;
-	for (size_t _i = 0; _i < state.edit.keys.size(); ++_i)
-		if (!state.selected[_i]) _kept.push_back(state.edit.keys[_i]);
-	state.edit.keys = std::move(_kept);
+	for (size_t _i = 0; _i < Cur().edit.keys.size(); ++_i)
+		if (!Cur().selected[_i]) _kept.push_back(Cur().edit.keys[_i]);
+	Cur().edit.keys = std::move(_kept);
 	ClearSelection();
-	state.edit.AutoSetTangents();
+	Cur().edit.AutoSetTangents();
 }
 
 void CurveEditor::CopySelected()
 {
 	RichCurve _copy;
-	for (size_t _i = 0; _i < state.edit.keys.size(); ++_i)
-		if (state.selected[_i]) _copy.keys.push_back(state.edit.keys[_i]);
+	for (size_t _i = 0; _i < Cur().edit.keys.size(); ++_i)
+		if (Cur().selected[_i]) _copy.keys.push_back(Cur().edit.keys[_i]);
 	if (_copy.keys.empty()) return;
 	ImGui::SetClipboardText(_copy.Encode().c_str());	// the text of a .kcurve: it can be pasted in another curve, or in a file
 }
@@ -222,22 +233,22 @@ void CurveEditor::PasteAt(const float _time)
 	for (CurveKey _key : _pasted.keys)
 	{
 		_key.time += _shift;
-		state.edit.keys.push_back(_key);
-		state.selected.push_back(1);
+		Cur().edit.keys.push_back(_key);
+		Cur().selected.push_back(1);
 	}
 	SortKeepSelection();
 }
 
 void CurveEditor::Frame()
 {
-	const RichCurve& _curve = state.edit;
+	const RichCurve& _curve = Cur().edit;
 	float _timeMin = 0.f, _timeMax = 1.f, _valueMin = 0.f, _valueMax = 1.f;
 	if (SelectedCount() > 0)
 	{
 		bool _first = true;
 		for (size_t _i = 0; _i < _curve.keys.size(); ++_i)
 		{
-			if (!state.selected[_i]) continue;
+			if (!Cur().selected[_i]) continue;
 			const CurveKey& _key = _curve.keys[_i];
 			_timeMin = _first ? _key.time : std::min(_timeMin, _key.time);
 			_timeMax = _first ? _key.time : std::max(_timeMax, _key.time);
@@ -250,7 +261,7 @@ void CurveEditor::Frame()
 	{
 		// Every channel shown.
 		bool _first = true;
-		for (int _c = 0; _c < static_cast<int>(state.asset.channels.size()); ++_c)
+		for (int _c = 0; _c < static_cast<int>(Cur().asset.channels.size()); ++_c)
 		{
 			float _t0 = 0.f, _t1 = 0.f, _v0 = 0.f, _v1 = 0.f;
 			if (!IsVisible(_c) || !Channel(_c).GetTimeRange(_t0, _t1) || !Channel(_c).GetValueRange(_v0, _v1)) continue;
@@ -271,10 +282,10 @@ void CurveEditor::Frame()
 		_valueMax += _room;
 	}
 	const float _timeMargin = (_timeMax - _timeMin) * 0.08f, _valueMargin = (_valueMax - _valueMin) * 0.12f;
-	state.timeMin = _timeMin - _timeMargin;
-	state.timeMax = _timeMax + _timeMargin;
-	state.valueMin = _valueMin - _valueMargin;
-	state.valueMax = _valueMax + _valueMargin;
+	Cur().timeMin = _timeMin - _timeMargin;
+	Cur().timeMax = _timeMax + _timeMargin;
+	Cur().valueMin = _valueMin - _valueMargin;
+	Cur().valueMax = _valueMax + _valueMargin;
 }
 
 float CurveEditor::GridStep(const float _range, const float _pixels)
@@ -288,14 +299,14 @@ float CurveEditor::GridStep(const float _range, const float _pixels)
 
 float CurveEditor::SnapTime(const float _time)
 {
-	if (!state.snap) return _time;
-	const float _step = GridStep(state.timeMax - state.timeMin, state.graphSize.x) / 5.f;
+	if (!Cur().snap) return _time;
+	const float _step = GridStep(Cur().timeMax - Cur().timeMin, Cur().graphSize.x) / 5.f;
 	return std::round(_time / _step) * _step;
 }
 
 float CurveEditor::SnapValue(const float _value)
 {
-	if (!state.snap) return _value;
-	const float _step = GridStep(state.valueMax - state.valueMin, state.graphSize.y) / 5.f;
+	if (!Cur().snap) return _value;
+	const float _step = GridStep(Cur().valueMax - Cur().valueMin, Cur().graphSize.y) / 5.f;
 	return std::round(_value / _step) * _step;
 }

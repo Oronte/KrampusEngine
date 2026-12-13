@@ -102,6 +102,8 @@ namespace
 		Present("ParticleComponent", "Rendering", "Throws many small sprites: smoke, sparks, rain, dust.", "Effect", "particles emitter vfx fx niagara");
 		Present("AnimationComponent", "Rendering", "Plays the sprite animations made in the Animation Editor.", "Sprite", "animator flipbook frames");
 		Present("AnimationComponentSM", "Rendering", "Animations chosen by a state machine (Animation Graph).", "Sprite", "animator state machine graph transitions blend");
+		Present("SkeletalComponent", "Rendering", "A 2D skeletal character: bones, slots, skins and sockets of a Skeleton asset.", "Sprite", "skeleton bones rig spine dragonbones skin slot socket cutout");
+		Present("SocketAttachmentComponent", "Rendering", "Holds the actor on a socket of a skeletal character (a weapon in a hand).", "Sprite", "socket attach weapon hold hand bone follow");
 		Present("PostProcessComponent", "Rendering", "A full-screen shader over the world: vignette, CRT, blur, color grading.", "Effect", "post process volume screen effect bloom");
 		Present("StainComponent", "Rendering", "Keeps marks painted on the actor's sprite (blood, paint, scorch).", "Sprite", "decal paint marks splat");
 		Present("CameraComponent", "Rendering", "The view the game is seen through.", "Camera", "view viewport zoom follow");
@@ -159,6 +161,13 @@ void Krampus::EngineClassHelpers::RegisterCategories()
 	ShapeObjectGroups(Class("ImageWidgetComponent"));
 	LabelGroups(Class("LabelComponent"));
 	LabelGroups(Class("LabelWidgetComponent"));
+	{
+		ClassInfo& _c = Class("SkeletalComponent");
+		Group(_c, "Skeleton", { "skeleton", "skins" }, "Sprite");
+		Group(_c, "Animation", { "animation", "playOnStart", "playMode", "playbackSpeed", "controlRig" }, "Play");
+		Group(_c, "Rendering", { "zOrder" });
+		Group(_c, "Debug", { "useDebug" }, "Info");
+	}
 	{
 		ClassInfo& _c = Class("ParticleComponent");
 		Group(_c, "General", { "preset", "presetFile", "playOnStart", "looping", "duration", "worldSpace", "previewInEditor", "destroyOwnerWhenDone" }, "Effect");

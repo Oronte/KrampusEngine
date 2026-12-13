@@ -89,6 +89,8 @@ void EditorLayer::OnDetach()
 	Debug::displayScale = 1.f;
 	if (IsHotReloading()) SaveSettings();	// the settings changed and not saved yet survive a rebuild
 	SaveAnimationEditorChanges();
+	SaveSkeletalEditorChanges();
+	SaveControlRigEditorChanges();
 	Outliner::SaveViewMemory();	// open rows, search, scroll of the scene: back after the reload or next time
 	SaveAnimationGraphChanges();	// saved when the mouse is released: only a change made this very frame is left
 	SaveObjectAssetChanges();
@@ -219,6 +221,8 @@ void EditorLayer::OnRender(Window& _window)
 	DrawInspectorPanel(context);
 	DrawContentPanel(context);
 	DrawAnimationEditor(context);
+	DrawSkeletalEditor(context);
+	DrawControlRigEditor(context);
 	DrawAnimationGraph(context);
 	DrawObjectAssetEditors(context);
 	DrawShaderEditor(context);

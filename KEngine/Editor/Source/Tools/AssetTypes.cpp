@@ -10,6 +10,9 @@
 #include "Graphics/Shapes/ShapeAssets.h"
 #include "Graphics/Shaders/ShaderLibrary.h"
 #include "Graphics/Resources/AnimationAsset.h"
+#include "Skeletal/Skeleton.h"
+#include "Skeletal/SkeletalAnimation.h"
+#include "Skeletal/ControlRig.h"
 #include "Curves/CurveAssets.h"
 #include "Input/InputAssets.h"
 #include "ContentInternal.h"
@@ -54,6 +57,32 @@ namespace
 			[](EditorContext&, const Path& _file) { OpenAnimationGraphFile(NameOf(_file)); },
 			{ { "Animation Graph", "NewAnimationGraph", "A state machine between the clips of an animation (parameters and transitions), edited in the Animation Graph. An AnimationComponentSM uses it.",
 				[](const Path&, const std::string& _name) { return AnimationGraphAsset::Save(_name, AnimationGraphAsset()); } } } });
+
+		_add({ "Skeleton", "Skeleton", "Animation", { SkeletonAsset::EXTENSION }, Custom::ContentAnimation, "SKEL",
+			[](EditorContext&, const Path& _file) { OpenSkeletalEditor(NameOf(_file)); },
+			{ { "Skeleton", "NewSkeleton", "A 2D skeleton: bones, slots, skins and sockets. A SkeletalComponent draws it.",
+				[](const Path&, const std::string& _name)
+				{
+					SkeletonAsset _skeleton;
+					_skeleton.AddBone("Root", -1, {});
+					_skeleton.AddSkin(SkeletonAsset::DEFAULT_SKIN);
+					return SkeletonAsset::Save(_name, _skeleton);
+				} } } });
+
+		_add({ "SkeletalAnimation", "Skeletal Animation", "Animation", { SkeletalAnimation::EXTENSION }, Custom::ContentAnimation, "SKAN",
+			[](EditorContext&, const Path& _file) { OpenSkeletalAnimation(NameOf(_file)); },
+			{ { "Skeletal Animation", "NewSkeletalAnimation", "Keyframes of bones and slots, and events, for a skeleton. A SkeletalComponent plays it.",
+				[](const Path&, const std::string& _name) { return SkeletalAnimation::Save(_name, SkeletalAnimation()); } } } });
+
+		_add({ "ControlRig", "Control Rig", "Animation", { ControlRigAsset::EXTENSION }, Custom::ContentAnimation, "RIG",
+			[](EditorContext&, const Path& _file) { OpenControlRigEditor(NameOf(_file)); },
+			{ { "Control Rig", "NewControlRig", "Controls, nulls, variables and a graph that pose a skeleton after its animation. A SkeletalComponent runs it.",
+				[](const Path&, const std::string& _name)
+				{
+					ControlRigAsset _rig;
+					_rig.graph.AddNode("Forward Solve", FVector2(0.f, 0.f));		// the event every rig runs each frame
+					return ControlRigAsset::Save(_name, _rig);
+				} } } });
 
 		_add({ "Curve", "Curve", "Animation", { CurveAssets::EXTENSION }, Custom::Curve, "CRV",
 			[](EditorContext&, const Path& _file) { OpenCurveEditor(NameOf(_file)); },
