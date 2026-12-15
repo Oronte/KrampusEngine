@@ -22,6 +22,7 @@ target_include_directories(EditorModule PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/Tools
     ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/SFML-3.0.0/include
     ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/box2d-3.1.1/include
+    ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/nlohmann/include
     ${CMAKE_SOURCE_DIR}/KEngine/ThirdParty/ImGui/include
 )
 

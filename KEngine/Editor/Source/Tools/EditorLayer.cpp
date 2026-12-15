@@ -72,6 +72,7 @@ void EditorLayer::OnAttach()
 	Logger::collectEntries = true;
 	StartEditorPlugins(context);	// last: ImGui and the settings are ready
 	RegisterConsoleCommands(context);	// after the plugins: their commands too
+	mcp.Start(context);	// last: an agent may send requests as soon as bridge.json exists
 }
 
 void EditorLayer::RestoreSession()
@@ -82,6 +83,7 @@ void EditorLayer::RestoreSession()
 void EditorLayer::OnDetach()
 {
 	LOG_MSG(std::string("Editor: stopping") + (IsHotReloading() ? " (hot reload)" : ""));
+	mcp.Stop();	// first: the agent's pending requests get EDITOR_RELOADING and its threads end before the module goes
 	FileDrop::Uninstall();	// first: Windows must not call into this module once it is unloaded
 	StopContentBrowser();	// its watcher thread too
 	UnregisterConsoleCommands();	// they point into this module
@@ -119,6 +121,8 @@ void EditorLayer::OnUpdate(const Float& _deltaTime)
 		context.stepFrame = false;
 		context.engine->SetGamePaused(true);
 	}
+
+	if (initialized) mcp.Pump(context, viewportTexture, viewportFrame);	// the agent's requests, on the main thread
 
 	Level* _level = context.GetLevel();
 	if (!_level) return;
@@ -176,6 +180,7 @@ void EditorLayer::OnRender(Window& _window)
 	if (viewportTexture.getSize() != _size && !viewportTexture.resize(_size))
 		return;
 	viewportTexture.update(_renderWindow);
+	viewportFrame = Logger::currentFrame.load();
 
 	const sf::View _gameView = _renderWindow.getView();
 	UseScreenView(_window);

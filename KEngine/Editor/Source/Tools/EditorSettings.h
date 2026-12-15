@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorContext.h"
+#include "ViewportSettings.h"	// KVIEWPORT_ENUM
 #include "Reflection/Reflection.h"
 
 namespace Krampus
@@ -44,6 +45,10 @@ namespace Krampus
 		KPROPERTY(Bool, consoleShowErrors) = true;		// Error and Fatal
 		KPROPERTY(Bool, consoleShowSource) = false;		// the "(File : ... | Func : ... | Line : ...)" end of each line
 
+		// The local MCP bridge (McpBridge): an AI agent such as Claude Code drives the editor through KEngine/MCP.
+		KPROPERTY(Bool, mcpEnabled) = true;
+		KVIEWPORT_ENUM(mcpPermissionMode, "ReadOnly", "SafeEditing", "Developer") = 2;	// what the agent may do (McpInternal.h PERMISSION_MODES)
+
 		KTOOLTIP(uiScale, "Size of the whole interface (text, buttons, panels). Applied when the slider is let go.");
 		KMETA(uiScale, .Applied(::Krampus::SettingApply::OnRelease).Keywords("dpi zoom size font"));
 		KTOOLTIP(uiAnimations, "Short transitions of the interface: tooltips, Command palette and notifications fade in. Off: everything appears at once. Actions never wait for an animation.");
@@ -72,6 +77,10 @@ namespace Krampus
 		KTOOLTIP(consoleShowWarnings, "Console filter: warnings.");
 		KTOOLTIP(consoleShowErrors, "Console filter: errors and fatal errors.");
 		KTOOLTIP(consoleShowSource, "Console: shows where each line was written in the code (File, Func, Line).");
+		KTOOLTIP(mcpEnabled, "Lets a local AI agent (Claude Code, through KEngine/MCP) look at and edit the open scene. Only programs of your Windows account on this computer can connect. Off: the bridge is closed at once.");
+		KTOOLTIP(mcpPermissionMode, "What the AI agent may do. ReadOnly: look only (scene, classes, logs, Viewport picture). SafeEditing: also change the scene; every change is one Undo step named 'MCP'. Developer: also Play and Stop. Applies to the next request.");
+		KMETA(mcpEnabled, .Category("MCP").Keywords("ai agent claude bridge pipe"));
+		KMETA(mcpPermissionMode, .Category("MCP").Keywords("ai agent claude permissions read only"));
 
 
 		static std::filesystem::path GetPath()

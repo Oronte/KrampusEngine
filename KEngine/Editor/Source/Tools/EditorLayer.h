@@ -8,6 +8,7 @@
 #include "InspectorSettings.h"
 #include "ConsoleSettings.h"
 #include "ViewportInternal.h"
+#include "McpBridge.h"
 #include <imgui.h>
 
 namespace Krampus
@@ -25,6 +26,7 @@ namespace Krampus
 		EditorContext				context;
 		sf::Clock					clock;
 		sf::Texture					viewportTexture;
+		std::uint64_t				viewportFrame		= 0;		// Logger::currentFrame of the picture in viewportTexture (the MCP capture checks it is fresh)
 		std::string					iniPath				= (EDITOR_DATA_DIRECTORY / "imgui.ini").generic_string();
 		bool						initialized			= false;
 		bool						viewportHovered		= false;
@@ -65,6 +67,7 @@ namespace Krampus
 		ConsoleSettings				consoleSettings;	// preferences of the Console (Settings window, its View and More menus)
 		Viewport::State				viewport;			// what the Viewport remembers between frames (hover, snapping, tools, modes)
 		bool						settingsDirty		= false;	// a setting was changed and not saved yet
+		McpBridge					mcp;				// the local MCP bridge: a member (not a static) so it is stopped in OnDetach, never at DLL unload
 
 	public:
 		EditorLayer(Engine* _engine)

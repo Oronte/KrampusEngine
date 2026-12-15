@@ -1,0 +1,1 @@
+{ "mcpServers": { "krampus": { "type": "stdio", "command": "node", "args": ["KEngine/MCP/dist/index.js"] } } }
